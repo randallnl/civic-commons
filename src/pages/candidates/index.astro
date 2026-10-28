@@ -961,7 +961,18 @@ function uniqueOptions(values = []) {
             <p class="status-message">No State House or State Senate candidates found.</p>
           )}
         </section>
-      ) : null}
+      ) : (
+        <section
+          class="results results-placeholder"
+          id="candidate-results"
+          data-results-region
+          aria-live="polite"
+        >
+          <p class="status-message">
+            Start typing a candidate name or use another filter to load matching candidates.
+          </p>
+        </section>
+      )}
     </main>
     <SiteFooter />
   </body>

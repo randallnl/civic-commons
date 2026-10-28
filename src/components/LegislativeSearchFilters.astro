@@ -121,6 +121,16 @@ const submitLabel = isCurrentLegislators
       </select>
     </label>
   </FilterBar>
+  <p
+    class="legislative-results-loading"
+    data-legislative-results-loading
+    role="status"
+    aria-live="polite"
+    hidden
+  >
+    <span aria-hidden="true"></span>
+    Updating search results…
+  </p>
   <div class="filter-chips" data-fuzzy-chips hidden></div>
 </section>
 
@@ -131,10 +141,18 @@ const submitLabel = isCurrentLegislators
 
     const form = wrapper.querySelector("[data-fuzzy-live-form]");
     const resultsRegion = document.querySelector("[data-results-region]");
+    const loadingStatus = wrapper.querySelector("[data-legislative-results-loading]");
     if (!(form instanceof HTMLFormElement) || !resultsRegion) return;
 
     let filterTimeout = 0;
     let latestRequestId = 0;
+    let activeController = null;
+
+    const setLoading = (loading) => {
+      form.setAttribute("aria-busy", loading ? "true" : "false");
+      resultsRegion.setAttribute("aria-busy", loading ? "true" : "false");
+      if (loadingStatus instanceof HTMLElement) loadingStatus.hidden = !loading;
+    };
 
     const resultsUrlFor = () => {
       const params = new URLSearchParams();
@@ -160,14 +178,21 @@ const submitLabel = isCurrentLegislators
       const originalText = submitButton?.textContent || "";
       const url = resultsUrlFor();
       const requestId = ++latestRequestId;
+      activeController?.abort();
+      const controller = new AbortController();
+      activeController = controller;
+      setLoading(true);
 
-      if (submitButton && scroll) {
+      if (submitButton) {
         submitButton.disabled = true;
-        submitButton.textContent = "Loading...";
+        if (scroll) submitButton.textContent = "Loading...";
       }
 
       try {
-        const response = await fetch(url, { headers: { "x-requested-with": "fetch" } });
+        const response = await fetch(url, {
+          headers: { "x-requested-with": "fetch" },
+          signal: controller.signal,
+        });
         if (!response.ok) throw new Error("Unable to load results.");
         const html = await response.text();
         const nextResults = new DOMParser()
@@ -186,16 +211,20 @@ const submitLabel = isCurrentLegislators
         window.history[push ? "pushState" : "replaceState"]({}, "", nextUrl);
         if (scroll) resultsRegion.scrollIntoView({ behavior: "smooth", block: "start" });
         return true;
-      } catch {
+      } catch (error) {
+        if (error?.name === "AbortError") return false;
         if (scroll) {
           const anchor = wrapper.dataset.resultsAnchor;
           window.location.href = `${url}${anchor ? `#${anchor}` : ""}`;
         }
         return false;
       } finally {
-        if (submitButton && scroll) {
+        if (requestId !== latestRequestId) return;
+        activeController = null;
+        setLoading(false);
+        if (submitButton) {
           submitButton.disabled = false;
-          submitButton.textContent = originalText;
+          if (scroll) submitButton.textContent = originalText;
         }
       }
     };
@@ -279,6 +308,29 @@ const submitLabel = isCurrentLegislators
     flex-wrap: wrap;
     gap: 8px;
     margin-top: 12px;
+  }
+
+  .legislative-results-loading {
+    align-items: center;
+    color: #1f56c4;
+    display: flex;
+    font-size: 0.88rem;
+    font-weight: 850;
+    gap: 8px;
+    margin: 12px 4px 0;
+  }
+
+  .legislative-results-loading[hidden] {
+    display: none;
+  }
+
+  .legislative-results-loading span {
+    animation: legislative-results-spin 0.7s linear infinite;
+    border: 3px solid #cfe0ff;
+    border-radius: 50%;
+    border-top-color: #245ae8;
+    height: 14px;
+    width: 14px;
   }
 
   .filter-chips :global(button) {
