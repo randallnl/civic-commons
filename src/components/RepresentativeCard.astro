@@ -21,6 +21,9 @@ import {
 
 const {
   rep,
+  personRoles = [],
+  showLegislativeDetails = true,
+  directoryLabel = "",
   trackedBills = new Map(),
   billSummaries = new Map(),
   embed = false,
@@ -258,7 +261,7 @@ const compactVotePreviews = voteHistory.slice(0, 2).map((preview) => {
   data-fuzzy-district={districtLabel}
   data-fuzzy-office={rep.chamber || ""}
   data-fuzzy-body={searchableBody}
-  data-fuzzy-kind="legislators"
+  data-fuzzy-kind={showLegislativeDetails ? "legislators" : "people"}
   data-fuzzy-party={formatParty(rep.party)}
   data-fuzzy-sort-name={name}
   data-fuzzy-sort-district={districtLabel}
@@ -297,7 +300,7 @@ const compactVotePreviews = voteHistory.slice(0, 2).map((preview) => {
         <div class="rep-title-block">
           <h3>{embed ? name : <a href={profileHref}>{name}</a>}</h3>
           <div class="rep-meta">
-            <span class={chamberPillClass(rep.chamber)}>{cleanText(rep.chamber || "Legislator")}</span>
+            <span class={chamberPillClass(rep.chamber)}>{directoryLabel || cleanText(rep.chamber || "Legislator")}</span>
             <span class={partyPillClass(rep.party)} data-party-affiliation>{formatParty(rep.party)}</span>
             {showFreeStateAligned && isFreeStater(rep) && (
               <a
@@ -321,7 +324,7 @@ const compactVotePreviews = voteHistory.slice(0, 2).map((preview) => {
             )}
           </div>
         </div>
-        {showTestimonyAlignment && <a
+        {showLegislativeDetails && showTestimonyAlignment && <a
           class="rep-grade testimony-alignment"
           href="/vote-grades"
           title={`Testimony alignment. ${grade.label}`}
@@ -338,9 +341,11 @@ const compactVotePreviews = voteHistory.slice(0, 2).map((preview) => {
         )}
       </div>
 
-      <div class="district-line">
+      {showLegislativeDetails && <div class="district-line">
         <strong>District:</strong> {rep.district || "Not listed"}
-      </div>
+      </div>}
+      {personRoles.length > 0 && <ul class="directory-person-roles" aria-label="Offices and candidacies">{personRoles.slice(0,4).map(label => <li>{label}</li>)}</ul>}
+      {personRoles.length > 4 && <p><a href={profileHref}>View all roles ({personRoles.length})</a></p>}
 
       {countiesRepresented && (
         <div class="location-line">
@@ -409,7 +414,7 @@ const compactVotePreviews = voteHistory.slice(0, 2).map((preview) => {
     )}
   </div>}
 
-  <div class="vote-summary">
+  {showLegislativeDetails && <div class="vote-summary">
     <span>{embed ? "Partner bill tracker votes" : "Online Testimony Alignment"}</span>
 
     {voteHistory.length ? (
@@ -526,11 +531,13 @@ const compactVotePreviews = voteHistory.slice(0, 2).map((preview) => {
     ) : (
       <p>No scored online testimony vote previews returned.</p>
     )}
-  </div>
+  </div>}
   </div>
 </article>
 
 <style>
+  .directory-person-roles{padding-left:18px;margin:14px 0 0;color:#475569;font-size:.88rem;line-height:1.5;display:grid;gap:8px}
+
   .rep-card {
     background: white;
     border: 1px solid #e2e8f0;

@@ -1,7 +1,8 @@
 ---
 export const prerender = false;
 import { env } from "cloudflare:workers";
-import { searchLocalPeople } from "../lib/localDirectory.js";
+import { getPeopleDirectory, parsePeopleFilters } from "../lib/peopleDirectory.js";
+import PeopleRoleFilters from "../components/PeopleRoleFilters.astro";
 
 import TopNav from "../components/TopNav.astro";
 import SiteFooter from "../components/SiteFooter.astro";
@@ -9,12 +10,9 @@ import profileIcon from "../assets/profile icon.png";
 import { articleDetailPath, articlePublishDate, articleSourceName, getArticles } from "../lib/articlesApi";
 import { FREE_STATE_ALIGNED_TOOLTIP, TPACTION_ALIGNED_TOOLTIP } from "../lib/alignmentTags";
 import { billDetailPath, getBills } from "../lib/billsApi";
-import { candidateName, candidateSlug, getCandidates } from "../lib/candidatesApi";
-import { isFreeStater, isTpActionAligned } from "../lib/civicTags";
 import { communityPath, getCommunities } from "../lib/communitiesApi";
 import { profilePhotoUrl } from "../lib/photos";
-import { getRepresentatives, repName, repSlug } from "../lib/repsApi";
-import { MAX_SITE_SEARCH_LENGTH, billSearchQuery, mergePeopleSearchResults, normalizeSiteSearchQuery } from "../lib/siteSearch";
+import { MAX_SITE_SEARCH_LENGTH, billSearchQuery, normalizeSiteSearchQuery } from "../lib/siteSearch";
 import { cleanText } from "../lib/text";
 
 const q = normalizeSiteSearchQuery(Astro.url.searchParams.get("q") || "");
@@ -24,62 +22,28 @@ let communities = [];
 let people = [];
 let bills = [];
 let articles = [];
-let availability = { communities: true, legislators: true, candidates: true, bills: true, articles: true, local: true };
-
-if (q && !queryTooLong) {
-  const [communityResult, repResult, candidateResult, billResult, articleResult, localResult] = await Promise.allSettled([
-    getCommunities({ q, body: "", limit: 12, articleLimit: 0 }),
-    getRepresentatives({ q, limit: 20 }),
-    getCandidates({ q, electionYear: 2026, limit: 20 }),
-    getBills({ q: billSearchQuery(q), limit: 20 }),
-    getArticles({ q, limit: 20 }),
-    searchLocalPeople(env.d1_db, q),
+const peopleFilters = parsePeopleFilters(Astro.url.searchParams);
+let peopleTotal = 0;
+let availability = { communities:true, people:true, bills:true, articles:true };
+if(q && !queryTooLong) {
+  const [communityResult,peopleResult,billResult,articleResult] = await Promise.allSettled([
+    getCommunities({q,body:"",limit:12,articleLimit:0}),
+    getPeopleDirectory(env.d1_db,{...peopleFilters,q,page:1},{limit:24}),
+    getBills({q:billSearchQuery(q),limit:20}),
+    getArticles({q,limit:20}),
   ]);
-
-  availability = {
-    communities: communityResult.status === "fulfilled",
-    legislators: repResult.status === "fulfilled",
-    candidates: candidateResult.status === "fulfilled",
-    bills: billResult.status === "fulfilled",
-    articles: articleResult.status === "fulfilled",
-    local: localResult.status === "fulfilled",
-  };
-
-  communities = communityResult.status === "fulfilled" ? communityResult.value.communities || [] : [];
-  bills = billResult.status === "fulfilled" ? billResult.value.bills || [] : [];
-  articles = articleResult.status === "fulfilled" ? articleResult.value.articles || [] : [];
-
-  const legislators = repResult.status === "fulfilled"
-    ? (repResult.value.representatives || []).map((person) => ({
-        slug: repSlug(person),
-        name: repName(person),
-        aliases: person.nameAliases || person.name_aliases,
-        photoUrl: person.photo || person.photo_url,
-        party: person.party,
-        district: person.district,
-        chamber: person.chamber,
-        isFreeStateAligned: isFreeStater(person),
-        isTpActionAligned: isTpActionAligned(person),
-      }))
-    : [];
-  const candidates = candidateResult.status === "fulfilled"
-    ? (candidateResult.value.candidates || []).map((person) => ({
-        slug: candidateSlug(person),
-        name: candidateName(person),
-        aliases: person.nameAliases || person.name_aliases,
-        photoUrl: person.photoUrl || person.photo_url,
-        party: person.politicalParty || person.political_party,
-        district: person.district,
-        candidateOffice: person.office,
-        isFreeStateAligned: isFreeStater(person),
-        isTpActionAligned: isTpActionAligned(person),
-      }))
-    : [];
-  people = mergePeopleSearchResults(legislators, candidates, q, localResult.status === "fulfilled" ? localResult.value : []);
-  if ("londonderry".includes(q.toLowerCase()) || q.toLowerCase().includes("londonderry")) {
-    communities.unshift({ name: "Londonderry local government", localHref: "/local/londonderry-nh", county: "Rockingham", body: "local" });
+  availability={communities:communityResult.status==='fulfilled',people:peopleResult.status==='fulfilled',bills:billResult.status==='fulfilled',articles:articleResult.status==='fulfilled'};
+  communities=communityResult.status==='fulfilled'?communityResult.value.communities||[]:[];
+  bills=billResult.status==='fulfilled'?billResult.value.bills||[]:[];
+  articles=articleResult.status==='fulfilled'?articleResult.value.articles||[]:[];
+  if(peopleResult.status==='fulfilled'){
+    peopleTotal=peopleResult.value.total;
+    people=peopleResult.value.people.map(p=>({...p,isFreeStateAligned:Boolean(p.isFreeStateAligned_2026||p.isFreeStater),isTpActionAligned:Boolean(p.isTpactionAligned_2026)}));
   }
+  if("londonderry".includes(q.toLowerCase())||q.toLowerCase().includes("londonderry"))communities.unshift({name:"Londonderry local government",localHref:"/local/londonderry-nh",county:"Rockingham",body:"local"});
 }
+const peopleDirectoryParams=new URLSearchParams({name:q,level:peopleFilters.level,role:peopleFilters.role,status:peopleFilters.status});
+const peopleDirectoryHref=`/people?${peopleDirectoryParams}`;
 
 const hasPartialResults = Object.values(availability).some((available) => !available);
 const totalResults = communities.length + people.length + bills.length + articles.length;
@@ -157,17 +121,20 @@ function previewText(text = "", maxLength = 170) {
       <section class="hero">
         <h1>Search NH Deserves Better</h1>
 
-        <form class="search" action="/search" method="get">
+        <form action="/search" method="get">
+          <div class="search">
           <label class="visually-hidden" for="site-search-query">Search people, communities, bills, and articles</label>
           <input id="site-search-query" type="search" name="q" value={q} maxlength={MAX_SITE_SEARCH_LENGTH} placeholder="Search for a person, town, bill, or article" />
           <button type="submit">Search</button>
+          </div>
+          <fieldset class="people-filters"><legend>Filter people results</legend><div><PeopleRoleFilters filters={peopleFilters} prefix="search" /></div><p>These filters apply to people. Communities, bills, and articles still use your search term.</p></fieldset>
         </form>
       </section>
 
       {queryTooLong ? (
         <p class="empty" role="alert">Search terms must be {MAX_SITE_SEARCH_LENGTH} characters or fewer.</p>
       ) : q.length === 0 ? (
-        <p class="empty">Enter a search term to begin.</p>
+        <p class="empty">Enter a search term to begin, or <a href={peopleDirectoryHref}>browse the people directory</a>.</p>
       ) : (
         <section class="results">
           <p class="summary">Showing results for “{q}”</p>
@@ -211,11 +178,11 @@ function previewText(text = "", maxLength = 170) {
           </div>
 
           <div class="group">
-            <h2>People <span class="count">{people.length}</span></h2>
-            {!availability.legislators && !availability.candidates && !availability.local ? (
+            <h2>People <span class="count">{peopleTotal}</span></h2>
+            {!availability.people ? (
               <p>People results are temporarily unavailable.</p>
             ) : people.length === 0 ? (
-              <p>{availability.legislators && availability.candidates ? "No legislators or candidates found." : "No people found in the available results."}</p>
+              <p>No people matched this search and the selected role filters.</p>
             ) : (
               <ul>
                 {people.map((person) => {
@@ -233,14 +200,7 @@ function previewText(text = "", maxLength = 170) {
                           <span>
                             <strong>{person.name}</strong>
                             <small>
-                              {[
-                                person.isLegislator ? "Current legislator" : "",
-                                person.isCandidate ? "Current candidate" : "",
-                                person.localRoles?.join("; "),
-                                person.chamber || person.candidateOffice,
-                                person.party,
-                                person.district,
-                              ].filter(Boolean).join(" · ") || "No details listed"}
+                              {person.roleLabels.slice(0,4).join("; ") || "No roles listed"}
                             </small>
                           </span>
                         </a>
@@ -272,6 +232,7 @@ function previewText(text = "", maxLength = 170) {
             )}
           </div>
 
+          {peopleTotal > people.length && <p><a href={peopleDirectoryHref}>View all {peopleTotal} matching people</a></p>}
           <div class="group">
             <h2>Bills <span class="count">{bills.length}</span></h2>
             {!availability.bills ? (
@@ -337,6 +298,8 @@ function previewText(text = "", maxLength = 170) {
 </html>
 
 <style>
+  .people-filters{border:0;padding:0;margin:20px 0 0;min-width:0}.people-filters legend{font-weight:850;margin-bottom:10px}.people-filters>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.people-filters p{font-size:.88rem;color:#4b5563;line-height:1.5}@media(max-width:650px){.people-filters>div{grid-template-columns:1fr}.search input{min-width:0}}
+
   .back {
     color: #1f2933;
     font-weight: 800;

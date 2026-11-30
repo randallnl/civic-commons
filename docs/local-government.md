@@ -522,3 +522,35 @@ state legislative service, state candidacy history, local offices, and local
 candidacies. State session activity is labeled for the recorded session rather
 than inferring an exact term or present officeholding. The local renderer also
 retains state-role history when the legacy state API cannot render a profile.
+
+## Unified people directory and search
+
+`/people` and the People section of `/search` use `getPeopleDirectory` against
+canonical `d1_people` records and all four role tables. State and local identities
+are counted and paginated once, while each result retains all of that person's
+role labels and canonical profile link. The main navigation names this directory
+“People.” Existing `name`, `body`, `town`, `county`, and sort URL parameters remain
+supported.
+
+The shared filters are government level (state/local), role (official/candidate),
+and time (current/upcoming or past). All filters must match the same role record;
+a local official with only a state candidacy cannot match Local + Candidates.
+The default includes current and past records so historical candidates remain
+findable. Local candidacies count as upcoming only when announced/filed and their
+election has not passed. State candidacy visibility uses the existing 2026 flags
+and active status. Legislative current status uses the canonical current flag and
+the person's latest recorded session. State-only records and local-only records
+both remain valid.
+
+The directory uses bounded server-side pages of 24 people and explicit GET forms,
+so filters, counts, sort order, and navigation work without JavaScript. Name/alias,
+office, town, and body searches use parameterized literal matching. Exact and
+prefix name matches come first in name-sorted search results. Search filters affect
+only the People category; community, bill, and article searches remain intact.
+Broader people searches link to the full directory with the selected filters.
+
+Cards reuse `RepresentativeCard`. Current state legislators retain their vote
+previews and alignment display, while local-only or historical records show their
+actual roles without a legislative rating or an empty state vote panel. The page
+hydrates legislative previews only for the current page rather than loading every
+legislator. No database migration or public-data changes are required.
