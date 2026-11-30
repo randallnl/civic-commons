@@ -36,7 +36,7 @@ test('level, kind, status, body and location must match the same role',async t=>
 });
 test('past candidacies stay discoverable and old filed elections do not become upcoming',async t=>{
  const {db}=fixture(t);const r=await getPeopleDirectory(db,{level:'local',role:'candidate',status:'history'},options);
- assert.deepEqual(ids(r),[1,3]);assert.ok(r.people[1].roleLabels.some(x=>x.includes('Past candidate')&&x.includes('2026-03-10')));
+ assert.deepEqual(ids(r),[1,3]);assert.ok(r.people[1].roleLabels.some(x=>x.includes('Past candidate')&&x.includes('March 10, 2026')));
  const advanced=await getPeopleDirectory(db,{level:'local',role:'candidate',status:'current'},{today:'2027-03-10'});assert.equal(advanced.total,0);
 });
 test('search matches aliases and local role context, escapes wildcards and keeps one profile',async t=>{

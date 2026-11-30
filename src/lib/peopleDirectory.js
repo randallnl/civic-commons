@@ -1,4 +1,4 @@
-import { camelRow, localToday } from './localDirectory.js';
+import { camelRow, localToday, localDateLabel } from './localDirectory.js';
 
 export const peopleLevels = [{value:'',label:'State and local'}, {value:'state',label:'State roles'}, {value:'local',label:'Local roles'}];
 export const peopleKinds = [{value:'',label:'Officials and candidates'}, {value:'official',label:'Officials'}, {value:'candidate',label:'Candidates'}];
@@ -54,7 +54,7 @@ export function directoryRoleLabel(role) {
   const status=role.kind==='candidate' ? (role.status==='current' ? (local?'Upcoming candidate':'Current state candidacy') : 'Past candidate')
     : local ? role.recordStatus : role.status==='current'?'Current legislator':'Past legislative service';
   const details=[role.office,role.district&&`District ${role.district}`,role.town,status];
-  if(role.period) details.push(role.kind==='candidate'?`${role.period} election`:local?`Term ends ${role.period}`:`${role.period} session`);
+  if(role.period) { const period=local?localDateLabel(role.period):role.period; details.push(role.kind==='candidate'?`${period} election`:local?`Term ends ${period}`:`${period} session`); }
   return details.filter(Boolean).join(' · ');
 }
 export async function getPeopleDirectory(db, input={}, {limit=24,today=localToday()}={}) {
