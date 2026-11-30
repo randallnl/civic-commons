@@ -67,6 +67,7 @@ import {
 import { getApprovedCommunityUpdate } from "../../lib/communityUpdates";
 import { cleanText } from "../../lib/text";
 import { endorsementPillClass } from "../../lib/endorsementPresentation";
+import { organizationPositionContext } from "../../lib/organizationPositionContext.js";
 import {
   endorsementsForCandidate,
   getOrganizations,
@@ -1617,7 +1618,9 @@ function uniqueTowns(towns = []) {
 
           {endorsements.length ? (
             <div class="endorsement-list">
-              {endorsements.map((endorsement) => (
+              {endorsements.map((endorsement) => {
+                const context = organizationPositionContext(endorsement);
+                return (
                 <details class="endorsement-card">
                   <summary>
                     <span class="endorsement-media" aria-hidden="true">
@@ -1634,6 +1637,8 @@ function uniqueTowns(towns = []) {
                           {endorsement.position}
                         </span>
                       )}
+                      <small class="endorsement-context">{context.officeLabel}</small>
+                      <small class="endorsement-context">{[context.periodLabel, context.term].filter(Boolean).join(' · ')}</small>
                     </span>
                     <span class="endorsement-toggle" aria-hidden="true"><span class="more">+</span><span class="less">−</span></span>
                   </summary>
@@ -1649,16 +1654,17 @@ function uniqueTowns(towns = []) {
                         )}
                       </p>
                     )}
-                    <div class="endorsement-meta">
-                      {endorsement.office && <span>{endorsement.office}</span>}
-                      {endorsement.district && <span>{endorsement.district}</span>}
-                      {endorsement.electionYear && <span>{endorsement.electionYear}</span>}
-                      {endorsement.date && <span>{formatDate(endorsement.date)}</span>}
-                    </div>
+                    <dl class="endorsement-meta">
+                      {context.details.map((detail) => (
+                        <div><dt>{detail.label}</dt><dd>{detail.value}</dd></div>
+                      ))}
+                      {endorsement.date && <div><dt>Record date</dt><dd>{formatDate(endorsement.date)}</dd></div>}
+                    </dl>
                     <a class="endorsement-organization-link" href={organizationPath(endorsement.organization)}>View organization</a>
                   </div>
                 </details>
-              ))}
+                );
+              })}
             </div>
           ) : (
             <p class="empty">No organization positions or ratings have been published yet.</p>
@@ -3662,6 +3668,7 @@ function uniqueTowns(towns = []) {
   .endorsement-media span { font-size:1rem;font-weight:950; }
   .endorsement-topline { display:grid;gap:5px;min-width:0;flex:1; }
   .endorsement-topline strong { color:#1f2933;font-size:.85rem;line-height:1.3;overflow-wrap:anywhere; }
+  .endorsement-context { color:#53616c;font-size:.72rem;font-weight:600;line-height:1.4;overflow-wrap:anywhere; }
   .endorsement-topline > span { justify-self:start;background:#e7f7ec;border:1px solid #86c894;border-radius:5px;color:#166534;font-size:.7rem;font-weight:800;line-height:1.3;padding:3px 5px;overflow-wrap:anywhere; }
   .endorsement-topline > span.warning { background:#eef2f7;border-color:#94a3b8;color:#334155; }
   .endorsement-topline > span.oppose { border-color:rgba(185,28,28,.24);background:rgba(254,226,226,.88);color:#991b1b; }
@@ -3672,7 +3679,10 @@ function uniqueTowns(towns = []) {
   .endorsement-details { border-top:1px solid #e2e8f0;background:#f8fafc;padding:12px;overflow-wrap:anywhere; }
   .endorsement-statement { color:#4b5563;font-size:.85rem;font-weight:500;line-height:1.5;margin:0; }
   .endorsement-details a { color:#1d4ed8;text-decoration:underline;text-underline-offset:2px; }
-  .endorsement-meta { color:#53616c;display:flex;flex-wrap:wrap;font-size:.75rem;font-weight:700;gap:6px;margin-top:10px; }
+  .endorsement-meta { color:#53616c;display:grid;font-size:.75rem;gap:6px;margin:12px 0; }
+  .endorsement-meta > div { display:grid;grid-template-columns:minmax(0, 1fr) minmax(0, 2fr);gap:8px; }
+  .endorsement-meta dt { font-weight:700; }
+  .endorsement-meta dd { margin:0; }
   .endorsement-organization-link { display:inline-block;font-size:.8rem;font-weight:800;margin-top:10px; }
 
   .vote-list,
