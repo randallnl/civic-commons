@@ -1,0 +1,16 @@
+---
+import profileIcon from '../assets/profile icon.png';
+import '../styles/personProfile.css';
+const { name, photoUrl = '', eyebrow = 'Civic profile', hasAlignment = false } = Astro.props;
+---
+
+<section class:list={['profile-hero', hasAlignment && 'has-alignment']} data-person-profile-hero>
+  <div class="portrait-card">
+    {photoUrl ? <img src={photoUrl} alt={name} /> : <img class="portrait-fallback" src={profileIcon.src} alt="" />}
+  </div>
+  <div class="hero-copy">
+    <p class="eyebrow">{eyebrow}</p>
+    <h1>{name}</h1>
+    <slot />
+  </div>
+</section>

@@ -497,3 +497,28 @@ search, private workspace routes, and sign-in destinations. Production profile
 and role counts are unchanged, no test tasks were created, and the three existing
 meeting decisions remain pending review. Release metadata and check results are
 in `output/deployments/volunteer-maintenance-workspace-2026-11-30.json`.
+
+## Shared public profile presentation
+
+Local-only people use the same `PersonProfileHero`, `ProfileResourceLinks`,
+portrait fallback, and `personProfile.css` presentation as the existing state
+profiles. The canonical `/people/:slug` route still resolves each person; its
+local renderer supplies local role details to the shared presentation. People
+with state and local roles retain the existing state profile and local role
+sections. No separate person identity, database, account system, or deployment
+was introduced. Local jurisdiction, election, and role tables extend the existing
+person-role model through `d1_people.id`.
+
+Local profile headers distinguish current officials, incoming officials, upcoming
+candidates, and historical records. They show recorded party affiliation only
+when available. Profile source verification and role source verification remain
+separate. The private volunteer preview uses these same profile and role-section
+components, with proposed values overlaid on the published record. State-specific
+legislative and campaign sections remain conditional on the person's state roles.
+
+`PersonGovernmentRoles` is shared by state profiles, local profiles, and volunteer
+previews. It reads all four role collections for the same canonical person:
+state legislative service, state candidacy history, local offices, and local
+candidacies. State session activity is labeled for the recorded session rather
+than inferring an exact term or present officeholding. The local renderer also
+retains state-role history when the legacy state API cannot render a profile.

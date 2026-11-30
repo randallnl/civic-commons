@@ -1,0 +1,14 @@
+---
+import '../styles/personProfile.css';
+const { links = [] } = Astro.props;
+---
+
+{links.length > 0 && <nav class="resource-link-bar" aria-label="Profile links">
+  {links.map(link => {
+    const Icon = link.icon;
+    return <a class:list={[link.platform && `social-link-${link.platform}`]} href={link.href}>
+      {Icon && <span class="link-icon" aria-hidden="true"><Icon size={17} stroke-width={2.3} /></span>}
+      <span>{link.label}</span>
+    </a>;
+  })}
+</nav>}

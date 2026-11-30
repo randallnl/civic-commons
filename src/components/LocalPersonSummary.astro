@@ -1,8 +1,61 @@
 ---
-import {localDateLabel,safePublicUrl} from '../lib/localDirectory.js';
-const {person:p,mainHeading=false}=Astro.props;
-const Heading=mainHeading?'h1':'h2';
-const email=/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p.email||'')?p.email:'';
+import { ExternalLink, Globe, Mail, Phone } from '@lucide/astro';
+import PersonProfileHero from './PersonProfileHero.astro';
+import ProfileResourceLinks from './ProfileResourceLinks.astro';
+import { formatCandidateParty, partyClassName } from '../lib/candidatesApi.js';
+import { localCandidateGroup, localDateLabel, localRoleStatus, localToday, safePublicUrl } from '../lib/localDirectory.js';
+const { person: p, profile } = Astro.props;
+const today = localToday();
+const offices = profile?.localOfficeRoles || [];
+const candidates = profile?.localCandidateRoles || [];
+const current = offices.filter(r => r.status === 'current' && (!r.serviceStart || r.serviceStart <= today));
+const incoming = offices.filter(r => r.status === 'upcoming' || (r.status === 'current' && r.serviceStart > today));
+const upcoming = candidates.filter(r => localCandidateGroup(r) === 'candidates');
+const active = [...current, ...incoming, ...upcoming];
+const historical = [...offices.filter(r => r.status === 'former'), ...candidates.filter(r => localCandidateGroup(r) === 'history')]
+  .sort((a, b) => String(b.electionDate || b.serviceEnd || b.termEnd || '').localeCompare(String(a.electionDate || a.serviceEnd || a.termEnd || '')));
+const details = active.length ? active : historical.slice(0, 1);
+const communities = [...new Map([...offices, ...candidates].map(r => [r.communitySlug, r.communityName])).entries()];
+const email = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p.email || '') ? p.email : '';
+const phone = String(p.phone || '').replace(/[^+\d]/g, '');
+const links = [
+  email && { href: `mailto:${email}`, label: 'Email', icon: Mail },
+  phone && { href: `tel:${phone}`, label: 'Call', icon: Phone },
+  safePublicUrl(p.websiteUrl) && { href: safePublicUrl(p.websiteUrl), label: 'Website / official contact', icon: Globe },
+  ...[['ballotpediaUrl', 'Ballotpedia'], ['citizensCountUrl', 'Citizens Count'], ['stateHouseProfileUrl', 'Gen Court Profile'],
+    ['substackUrl', 'Substack'], ['instagramUrl', 'Instagram'], ['facebookUrl', 'Facebook'], ['tiktokUrl', 'TikTok'], ['xUrl', 'X'], ['blueskyUrl', 'Bluesky']]
+    .map(([field, label]) => safePublicUrl(p[field]) && { href: safePublicUrl(p[field]), label, icon: ExternalLink }),
+].filter(Boolean);
+const hasStateRoles = Boolean(profile?.stateElectedRoles?.length || profile?.stateCandidateRoles?.length);
+const status = current.length ? 'Current local official' : incoming.length ? 'Incoming local official' : upcoming.length ? 'Local candidate' : 'Local government history';
 ---
-<section class="local-person-summary"><header>{safePublicUrl(p.photoUrl)&&<img src={safePublicUrl(p.photoUrl)} alt={p.displayName} width="120" height="120" loading="lazy" referrerpolicy="no-referrer"/>}<div><Heading>{p.displayName}</Heading><p>Profile information verified {localDateLabel(p.profileVerifiedOn)}{safePublicUrl(p.profileSourceUrl)&&<> · <a href={safePublicUrl(p.profileSourceUrl)} target="_blank" rel="noopener">Profile source</a></>}</p></div></header><nav aria-label="Public contact links">{email&&<a href={`mailto:${email}`}>Email {p.displayName}</a>}{p.phone&&<span>{p.phone}</span>}{safePublicUrl(p.websiteUrl)&&<a href={safePublicUrl(p.websiteUrl)} target="_blank" rel="noopener">Website / official contact</a>}</nav><h3>About {p.displayName}</h3><p class="bio">{p.profileBio||'A biography has not been added yet. Verified offices and election records are listed below.'}</p>{safePublicUrl(p.profileBioSourceUrl)&&<a href={safePublicUrl(p.profileBioSourceUrl)} target="_blank" rel="noopener">Biography source</a>}</section>
-<style>.local-person-summary header{display:flex;gap:24px;align-items:center}.local-person-summary img{border-radius:14px;object-fit:cover}.local-person-summary h1,.local-person-summary h2{font-size:2rem;margin:0}.local-person-summary h3{font-size:1.5rem}.local-person-summary nav{display:flex;flex-wrap:wrap;gap:16px;border-block:1px solid #ccd5dc;padding:16px 0}.local-person-summary p{line-height:1.6}.bio{white-space:pre-wrap;overflow-wrap:anywhere}.local-person-summary a{color:#24495d}@media(max-width:600px){.local-person-summary header{align-items:start;flex-direction:column}}</style>
+<PersonProfileHero name={p.displayName} photoUrl={safePublicUrl(p.photoUrl)} eyebrow={hasStateRoles ? "Civic profile" : "Local government"}>
+  <div class="hero-meta">
+    {p.party && <span class:list={['meta-pill', 'party-pill', partyClassName(p.party)]} data-party-affiliation>{formatCandidateParty(p.party)}</span>}
+    <span class="meta-pill">{status}</span>
+    {hasStateRoles && <a class="meta-pill" href="#state-role-history">State roles on this profile</a>}
+    {current.length > 0 && upcoming.length > 0 && <span class="meta-pill">Also running for office</span>}
+  </div>
+  <div class="bio">
+    <p>{p.profileBio || 'Profile details are being assembled from public civic records.'}</p>
+    {safePublicUrl(p.profileBioSourceUrl) && <a class="bio-source" href={safePublicUrl(p.profileBioSourceUrl)} target="_blank" rel="noopener noreferrer">Biography source <ExternalLink size={14} aria-hidden="true" /></a>}
+  </div>
+  <aside class="hero-details" aria-label="Profile details">
+    <div class="hero-details-heading"><p class="eyebrow">Details</p><h2>Local offices and candidacies</h2></div>
+    <dl class="detail-list profile-detail-list">
+      <div><dt>Community</dt><dd>{communities.map(([slug, name], i) => <>{i > 0 && ', '}<a href={`/local/${slug}`}>{name}</a></>)}</dd></div>
+      {p.party && <div data-party-row><dt>Party</dt><dd>{formatCandidateParty(p.party)}</dd></div>}
+      {details.map(r => <div>
+        <dt>{r.electionDate ? (localCandidateGroup(r) === 'candidates' ? 'Office sought' : 'Past candidacy') : r.status === 'former' ? 'Former office' : 'Office'}</dt>
+        <dd>{r.officeTitle} · {r.governingBodyName}<br />
+          {r.electionDate ? `Election ${localDateLabel(r.electionDate)}` : `${incoming.includes(r) ? 'Incoming official' : localRoleStatus(r)}${r.termEnd || r.termEndMonth ? ` · Term ends ${localDateLabel(r.termEnd || r.termEndMonth)}` : ''}`}
+        </dd>
+      </div>)}
+    </dl>
+  </aside>
+</PersonProfileHero>
+<ProfileResourceLinks links={links} />
+<p class="profile-verification">{p.profileVerifiedOn ? `Profile information verified ${localDateLabel(p.profileVerifiedOn)}` : 'Profile verification date not recorded.'}
+  {safePublicUrl(p.profileSourceUrl) && <> · <a href={safePublicUrl(p.profileSourceUrl)} target="_blank" rel="noopener noreferrer">Profile source</a></>}
+</p>
+<style>.profile-verification{color:#4b5563;font-size:.9rem;line-height:1.6}.profile-verification a{color:#1f2933;font-weight:800}</style>

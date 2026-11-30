@@ -1,11 +1,12 @@
 ---
 export const prerender=false;
 import {env} from 'cloudflare:workers';
+import GlobalTheme from '../../../../../components/GlobalTheme.astro';
 import Summary from '../../../../../components/LocalPersonSummary.astro';
-import Role from '../../../../../components/LocalRoleCard.astro';
+import PersonGovernmentRoles from '../../../../../components/PersonGovernmentRoles.astro';
 import {currentAdminSession} from '../../../../../lib/adminAuth';
 import {prepareTaskPreview} from '../../../../../lib/volunteerWorkspace.js';
-import {getLocalPersonProfile,localCandidateGroup,camelRow} from '../../../../../lib/localDirectory.js';
+import {getLocalPersonProfile,camelRow} from '../../../../../lib/localDirectory.js';
 const session=await currentAdminSession(Astro.request);if(!session)return Astro.redirect('/volunteer/sign-in',303);
 Astro.response.headers.set('Cache-Control','no-store');Astro.response.headers.set('X-Robots-Tag','noindex');Astro.response.headers.set('Content-Security-Policy',"frame-ancestors 'self'");
 let preview;try{preview=await prepareTaskPreview(env.d1_db,session,Number(Astro.params.id));}catch(e){return new Response(e.message,{status:e.status||400});}
@@ -13,7 +14,7 @@ const {task:t,proposed:p}=preview;if(Number(Astro.url.searchParams.get('version'
 const profile=await getLocalPersonProfile(env.d1_db,t.slug);if(!profile)return new Response('Profile not found',{status:404});
 if(t.kind==='profile')Object.assign(profile.person,{displayName:p.displayName,firstName:p.firstName,lastName:p.lastName,email:p.email,phone:p.phone,websiteUrl:p.websiteUrl,photoUrl:p.photoUrl,profileBio:p.bio,profileBioSourceUrl:p.bioSourceUrl,profileSourceUrl:p.sourceUrl,profileVerifiedOn:p.verifiedOn});
 else{const candidate=t.kind==='candidate-role';const row=await env.d1_db.prepare(candidate?`SELECT o.title AS office_title,b.name AS governing_body_name,c.name AS community_name,c.slug AS community_slug,e.election_date,e.name AS election_name,x.name AS contest_name,x.seats_available,x.term_kind FROM local_election_contests x JOIN local_elections e ON e.id=x.election_id JOIN local_offices o ON o.id=x.office_id JOIN local_governing_bodies b ON b.id=o.governing_body_id JOIN local_communities c ON c.id=b.community_id WHERE x.id=?`:`SELECT o.title AS office_title,b.name AS governing_body_name,c.name AS community_name,c.slug AS community_slug FROM local_offices o JOIN local_governing_bodies b ON b.id=o.governing_body_id JOIN local_communities c ON c.id=b.community_id WHERE o.id=?`).bind(candidate?p.contestId:p.officeId).first();if(!row)return new Response('Choose an existing office or contest before previewing.',{status:400});const key=candidate?'localCandidateRoles':'localOfficeRoles';profile[key]=profile[key].map(r=>r.id===t.record_id?{...r,...p,...camelRow(row)}:r);}
-const groups=[{title:'Local offices',roles:profile.localOfficeRoles},{title:'Upcoming local candidacies',roles:profile.localCandidateRoles.filter(r=>localCandidateGroup(r)==='candidates')},{title:'Past local candidacies',roles:profile.localCandidateRoles.filter(r=>localCandidateGroup(r)==='history')}];
+
 ---
-<html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><meta name="robots" content="noindex"/><title>Private profile preview</title></head><body><main><p class="banner">Private preview · Proposed profile information and local roles</p><Summary person={profile.person} mainHeading/>{groups.filter(g=>g.roles.length).map(g=><section><h2>{g.title}</h2><div class="roles">{g.roles.map(role=><Role role={role} showPerson={false}/>)}</div></section>)}</main></body></html>
-<style>body{margin:0;background:#f7f9fa;color:#26333c;font-family:system-ui,sans-serif}main{max-width:1000px;padding:24px;margin:auto}.banner{padding:12px;background:#fff1da;border:1px solid #c2944c;border-radius:8px}.roles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}section{margin-top:28px}@media(max-width:650px){.roles{grid-template-columns:1fr}main{padding:16px}}</style>
+<html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><meta name="robots" content="noindex"/><title>Private profile preview</title></head><body class="people-profile-page"><GlobalTheme /><main class="page"><p class="banner">Private preview · Proposed profile information and local roles</p><Summary person={profile.person} profile={profile}/><PersonGovernmentRoles profile={profile} showDecisions={false}/></main></body></html>
+<style>body{margin:0}main{padding:24px 0}.banner{padding:12px;background:#fff1da;border:1px solid #c2944c;border-radius:8px}@media(max-width:650px){main{padding:16px 0}}</style>

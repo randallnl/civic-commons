@@ -1,0 +1,460 @@
+/* Shared by state profiles, local profiles, and private volunteer previews. */
+body.people-profile-page { background: #d5dde7; }
+.people-profile-page :where(.profile-hero) .hero-copy { min-width: 0; }
+.people-profile-page :where(.profile-hero) .eyebrow { color:#6b4f2a;font-size:.78rem;font-weight:900;letter-spacing:.12em;margin:0 0 10px;text-transform:uppercase; }
+.people-profile-page .profile-hero h1 { font-size:clamp(2.05rem,5vw,3.8rem);letter-spacing:0;line-height:.96;margin:0 0 14px;overflow-wrap:anywhere; }
+.people-profile-page .profile-hero h2,.people-profile-page .profile-hero p { margin-top:0; }
+.people-profile-page :where(.profile-hero) a { color:#1f2933;font-weight:800; }
+.people-profile-page :where(.profile-hero) .meta-pill { border:1px solid #d1d5db;border-radius:999px;font-size:.82rem;font-weight:900;padding:7px 10px;background:#f8fafc; }
+.people-profile-page :where(.profile-hero) .detail-list { display:grid;gap:10px;margin:0; }
+.people-profile-page :where(.profile-hero) .detail-list div { background:#f8fafc;border:1px solid #d1d5db;border-radius:8px;padding:16px; }
+.people-profile-page :where(.profile-hero) .detail-list dt { color:#6b7280;display:block;font-size:.78rem;font-weight:900;letter-spacing:.1em;margin-bottom:8px;text-transform:uppercase; }
+.people-profile-page :where(.profile-hero) .detail-list dd { font-weight:800;margin:0;overflow-wrap:anywhere; }
+.people-profile-page .profile-hero {
+    align-items: stretch;
+    display: grid;
+    gap: 20px;
+    grid-template-columns: minmax(280px, 400px) minmax(0, 1fr);
+    margin-top: 16px;
+    padding: 20px;
+  }
+
+.people-profile-page .portrait-card {
+    aspect-ratio: 4 / 5;
+    background: #d8cfc0;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    box-shadow: none;
+    overflow: hidden;
+    width: 100%;
+  }
+
+.people-profile-page .portrait-card img,
+.people-profile-page .portrait-fallback {
+    height: 100%;
+    width: 100%;
+  }
+
+.people-profile-page .portrait-card img {
+    display: block;
+    object-fit: cover;
+    object-position: center top;
+  }
+
+.people-profile-page .portrait-card img.portrait-fallback {
+    background: transparent;
+    box-sizing: border-box;
+    object-fit: cover;
+    padding: 0;
+  }
+
+.people-profile-page .hero-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+.people-profile-page .resource-link-bar {
+    align-items: center;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin: 18px 0 24px;
+    padding: 14px;
+  }
+
+.people-profile-page .hero-details {
+    align-self: start;
+    background: #f8fafc;
+    border: 1px solid #dbe4ef;
+    border-radius: 12px;
+    display: grid;
+    gap: 12px;
+    margin-top: 16px;
+    max-width: 760px;
+    padding: 14px;
+  }
+
+.people-profile-page .hero-details-heading h2 {
+    font-size: 1.12rem;
+    line-height: 1.15;
+    margin-bottom: 0;
+  }
+
+.people-profile-page .hero-details .eyebrow {
+    margin-bottom: 6px;
+  }
+
+.people-profile-page .hero-details .detail-list {
+    gap: 7px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+.people-profile-page .hero-details .detail-list div {
+    background: #ffffff;
+    border-color: #e2e8f0;
+    padding: 9px 10px;
+  }
+
+.people-profile-page .hero-details .detail-list dt {
+    font-size: 0.66rem;
+    margin-bottom: 5px;
+  }
+
+.people-profile-page .hero-details .detail-list dd {
+    color: #1f2933;
+    font-size: 0.86rem;
+    line-height: 1.3;
+  }
+
+.people-profile-page .hero-details .hero-office-sought {
+    grid-column: 1 / -1;
+  }
+
+.people-profile-page .hero-details .candidate-office-link strong {
+    font-size: 1rem;
+  }
+
+.people-profile-page .candidate-office-link {
+    color: #1f2933;
+    display: grid;
+    gap: 5px;
+    text-decoration: none;
+  }
+
+.people-profile-page .candidate-office-link:hover strong {
+    color: #1d4ed8;
+    text-decoration: underline;
+  }
+
+.people-profile-page .candidate-office-link small {
+    color: #1d4ed8;
+    font-size: 0.84rem;
+    font-weight: 900;
+    line-height: 1.25;
+  }
+
+.people-profile-page .resource-link-bar a {
+    align-items: center;
+    background: #f8fafc;
+    border: 1px solid #d1d5db;
+    border-radius: 999px;
+    color: #1f2933;
+    display: inline-flex;
+    font-size: 0.86rem;
+    font-weight: 900;
+    gap: 8px;
+    padding: 8px 11px;
+    text-decoration: none;
+  }
+
+.people-profile-page .resource-link-bar a:hover {
+    border-color: #dc4d09;
+    color: #b6390a;
+  }
+
+.people-profile-page .resource-link-bar a[class*="social-link-"] {
+    border-color: transparent;
+    color: #ffffff;
+  }
+
+.people-profile-page .resource-link-bar .social-link-substack {
+    background: #ff6719;
+  }
+
+.people-profile-page .resource-link-bar .social-link-instagram {
+    background: linear-gradient(135deg, #f97316, #db2777, #7c3aed);
+  }
+
+.people-profile-page .resource-link-bar .social-link-facebook {
+    background: #1877f2;
+  }
+
+.people-profile-page .resource-link-bar .social-link-tiktok {
+    background: linear-gradient(135deg, #111827, #06b6d4, #ef4444);
+  }
+
+.people-profile-page .resource-link-bar .social-link-x {
+    background: #111827;
+  }
+
+.people-profile-page .resource-link-bar .social-link-bluesky {
+    background: #0285ff;
+  }
+
+.people-profile-page .resource-link-bar a[class*="social-link-"]:hover {
+    border-color: rgba(255, 255, 255, 0.8);
+    color: #ffffff;
+    filter: brightness(0.95);
+  }
+
+.people-profile-page .link-icon {
+    align-items: center;
+    display: inline-flex;
+    flex: 0 0 auto;
+    justify-content: center;
+  }
+
+.people-profile-page .party-pill {
+    border-color: transparent;
+    color: white;
+  }
+
+.people-profile-page .party-republican {
+    background: #b42318;
+  }
+
+.people-profile-page .party-democrat {
+    background: #1d4ed8;
+  }
+
+.people-profile-page .party-independent {
+    background: #5b616e;
+  }
+
+.people-profile-page .party-unknown {
+    background: #6b4f2a;
+  }
+
+.people-profile-page .profile-grade-row {
+    align-items: center;
+    display: flex;
+    gap: 14px;
+    margin-top: 18px;
+  }
+
+.people-profile-page .profile-grade-row p {
+    color: #4b5563;
+    font-weight: 850;
+    line-height: 1.4;
+    margin: 0;
+  }
+
+.people-profile-page .profile-grade {
+    background: #1e3a5f;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    box-shadow: none;
+    color: #fefce8;
+    display: grid;
+    min-width: 142px;
+    padding: 10px 12px;
+    text-align: center;
+    text-decoration: none;
+  }
+
+.people-profile-page .profile-grade span {
+    color: #fefce8;
+    font-size: 3rem;
+    font-weight: 950;
+    line-height: 1;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  }
+
+.people-profile-page .profile-grade small {
+    color: #fefce8;
+    font-size: 0.66rem;
+    font-weight: 950;
+    letter-spacing: 0.08em;
+    margin-top: 4px;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+.people-profile-page .hero-details .attendance-card {
+    margin-top: 0;
+    max-width: none;
+  }
+
+.people-profile-page .free-stater-pill {
+    background: #4a2414;
+    border-color: #f97316;
+    border-radius: 6px;
+    box-shadow: 0 0 0 1px rgba(255, 180, 60, 0.25), 0 0 12px rgba(255, 107, 26, 0.18);
+    color: #fffdf7 !important;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+  }
+
+.people-profile-page .free-stater-pill:hover {
+    background: #35180d;
+    color: #fffdf7;
+  }
+
+.people-profile-page .tpaction-pill {
+    background: #4b3a0b;
+    border-radius: 6px;
+    border-color: #facc15;
+    box-shadow: 0 0 0 1px rgba(250, 204, 21, 0.25), 0 0 12px rgba(250, 204, 21, 0.16);
+    color: #fffdf7 !important;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+  }
+
+.people-profile-page .bio {
+    color: #4b5563;
+    font-size: 1.08rem;
+    line-height: 1.65;
+    margin: 20px 0 0;
+    max-width: 720px;
+  }
+
+.people-profile-page .bio p {
+    margin: 0;
+  }
+
+.people-profile-page .bio-source {
+    align-items: center;
+    color: #9a3412;
+    display: inline-flex;
+    font-size: 0.88rem;
+    font-weight: 800;
+    gap: 5px;
+    margin-top: 8px;
+  }
+
+@media (max-width: 1120px) {
+.people-profile-page .profile-hero {
+      grid-template-columns: minmax(260px, 360px) minmax(0, 1fr);
+    }
+}
+
+@media (max-width: 860px) {
+.people-profile-page .profile-hero {
+      grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 860px) {
+.people-profile-page .portrait-card {
+      max-width: 224px;
+    }
+}
+
+@media (max-width: 860px) {
+.people-profile-page .hero-details .detail-list {
+      grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 620px) {
+.people-profile-page .profile-hero.has-alignment {
+      align-items: start;
+      gap: 12px;
+      grid-template-columns: minmax(138px, 0.52fr) minmax(0, 0.48fr);
+      padding: 14px;
+    }
+}
+
+@media (max-width: 620px) {
+.people-profile-page .profile-hero.has-alignment > .portrait-card {
+      grid-column: 1;
+      grid-row: 3 / span 2;
+      max-width: 170px;
+    }
+}
+
+@media (max-width: 620px) {
+.people-profile-page .profile-hero.has-alignment > .hero-copy {
+      display: contents;
+    }
+}
+
+@media (max-width: 620px) {
+.people-profile-page .profile-hero.has-alignment > .hero-copy > .eyebrow {
+      grid-column: 1 / -1;
+      grid-row: 1;
+      margin-bottom: 0;
+    }
+}
+
+@media (max-width: 620px) {
+.people-profile-page .profile-hero.has-alignment > .hero-copy > h1 {
+      font-size: clamp(2rem, 10vw, 2.85rem);
+      grid-column: 1 / -1;
+      grid-row: 2;
+      margin-bottom: 2px;
+    }
+}
+
+@media (max-width: 620px) {
+.people-profile-page .profile-hero.has-alignment .profile-grade-row {
+      align-self: center;
+      display: grid;
+      gap: 8px;
+      grid-column: 2;
+      grid-row: 3;
+      margin-top: 0;
+      min-width: 0;
+    }
+}
+
+@media (max-width: 620px) {
+.people-profile-page .profile-hero.has-alignment .profile-grade {
+      box-sizing: border-box;
+      min-width: 0;
+      padding: 9px 8px;
+      width: 100%;
+    }
+}
+
+@media (max-width: 620px) {
+.people-profile-page .profile-hero.has-alignment .profile-grade span {
+      font-size: clamp(2.35rem, 13vw, 3.15rem);
+    }
+}
+
+@media (max-width: 620px) {
+.people-profile-page .profile-hero.has-alignment .profile-grade small {
+      font-size: clamp(0.52rem, 2.4vw, 0.66rem);
+      white-space: normal;
+    }
+}
+
+@media (max-width: 620px) {
+.people-profile-page .profile-hero.has-alignment .profile-grade-row p {
+      font-size: 0.78rem;
+      line-height: 1.3;
+    }
+}
+
+@media (max-width: 620px) {
+.people-profile-page .profile-hero.has-alignment .hero-meta,
+.people-profile-page .profile-hero.has-alignment .bio,
+.people-profile-page .profile-hero.has-alignment .hero-details {
+      grid-column: 1 / -1;
+    }
+}
+
+@media (max-width: 620px) {
+.people-profile-page .profile-hero.has-alignment .hero-meta {
+      align-self: start;
+      grid-column: 2;
+      grid-row: 4;
+      margin-top: 0;
+    }
+}
+
+@media (max-width: 620px) {
+.people-profile-page .profile-hero.has-alignment .hero-details {
+      margin-top: 2px;
+      padding: 12px;
+    }
+}
+
+@media (max-width: 620px) {
+.people-profile-page .profile-hero.has-alignment .hero-details .detail-list {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 620px) {
+.people-profile-page .profile-hero.has-alignment .hero-details .hero-office-sought,
+.people-profile-page .profile-hero.has-alignment .hero-details .hero-towns-served {
+      grid-column: 1 / -1;
+    }
+}

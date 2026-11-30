@@ -1,0 +1,46 @@
+---
+import LocalProfileRoles from './LocalProfileRoles.astro';
+import { safePublicUrl } from '../lib/localDirectory.js';
+const { profile, showDecisions = true } = Astro.props;
+const stateOffices = profile?.stateElectedRoles || [];
+const stateCandidates = profile?.stateCandidateRoles || [];
+function stateOffice(role) {
+  const body = String(role.legislativebody || '').toLowerCase();
+  return body === 'h' || body.includes('house') ? 'State Representative'
+    : body === 's' || body.includes('senate') ? 'State Senator' : role.legislativebody || 'State legislator';
+}
+const statusLabels = { active: 'Recorded active', inactive: 'Inactive', lost_primary: 'Lost primary', lost_general: 'Lost general election', withdrawn: 'Withdrawn', won_general: 'Won general election' };
+---
+
+{(stateOffices.length > 0 || stateCandidates.length > 0) && <section class="panel state-roles" id="state-role-history" aria-label="State offices and candidacies">
+  <h2>State offices and candidacies</h2>
+  {stateOffices.length > 0 && <section>
+    <h3>Legislative service</h3>
+    <div class="roles-grid">{stateOffices.map(role => <article>
+      <strong>{stateOffice(role)}{role.district && ` · District ${role.district}`}</strong>
+      <p>{role.sessionYear} session · {Number(role.active) === 1 ? 'Active in this session' : 'Inactive in this session'}</p>
+      {role.townsRepresented && <p>Towns represented: {role.townsRepresented}</p>}
+      {safePublicUrl(role.source) || safePublicUrl(profile.person?.stateHouseProfileUrl) ?
+        <a href={safePublicUrl(role.source) || safePublicUrl(profile.person.stateHouseProfileUrl)} target="_blank" rel="noopener noreferrer">Legislative source</a>
+        : <p class="source">Source: existing legislative records</p>}
+    </article>)}</div>
+  </section>}
+  {stateCandidates.length > 0 && <details>
+    <summary>State candidacy history ({stateCandidates.length})</summary>
+    <div class="roles-grid">{stateCandidates.map(role => <article>
+      <strong>{role.office || role.officeType || 'State candidacy'}{role.district && ` · District ${role.district}`}</strong>
+      <p>{role.electionYear} election · {statusLabels[role.electionOutcome || role.status] || 'Status not recorded'}</p>
+      {safePublicUrl(role.electionResultSource) || safePublicUrl(role.source) ?
+        <a href={safePublicUrl(role.electionResultSource) || safePublicUrl(role.source)} target="_blank" rel="noopener noreferrer">Election source</a>
+        : <p class="source">Source: existing candidate records</p>}
+    </article>)}</div>
+  </details>}
+</section>}
+<LocalProfileRoles profile={profile} showDecisions={showDecisions} />
+
+<style>
+  .state-roles{margin:30px 0;padding:24px}.state-roles h2{font-size:1.7rem;margin:0 0 16px}.state-roles h3{font-size:1.1rem;margin:0 0 12px}
+  .roles-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.roles-grid article{border:1px solid #d9dee4;border-radius:8px;background:#f8fafc;padding:20px;overflow-wrap:anywhere}
+  .roles-grid p{line-height:1.5;margin:8px 0 0}.roles-grid a{display:inline-block;margin-top:12px;color:#1f2933;font-weight:800}.source{color:#53616c;font-size:.875rem}
+  details{margin-top:20px}summary{cursor:pointer;font-weight:800;padding:10px 0}details .roles-grid{margin-top:10px}@media(max-width:700px){.roles-grid{grid-template-columns:1fr}}
+</style>
