@@ -589,7 +589,8 @@ attendance, and votes refer to the selected record. Preview groups can link to
 older records even if those votes are beyond the initial profile result limit.
 
 The person-wide legacy alignment cache is reused only when the vote inventory
-establishes one chamber, one term, and one annual session. Otherwise, a score is
+establishes one chamber and one term. The existing score can span both annual
+sessions within that term; it is not presented as a single-session score. Otherwise, a score is
 computed from the scoped votes shown and labeled accordingly. Bill testimony is
 matched to the vote's session year to avoid mixing reused bill numbers. The
 legacy tracker (which has no year field) applies only to the latest recorded

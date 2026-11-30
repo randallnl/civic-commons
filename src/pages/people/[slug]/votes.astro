@@ -3,7 +3,7 @@ export const prerender = false;
 
 import { env } from "cloudflare:workers";
 import { getPersonGovernmentRoles } from "../../../lib/localGovernment.js";
-import { groupStateVotes, stateVoteInventory, canUsePersonGrade, stateTermStart, chamberCode } from "../../../lib/voteRoleContext.js";
+import { groupStateVotes, stateVoteInventory, canUsePersonGrade, stateTermStart, chamberCode, voteCoverage, voteYear } from "../../../lib/voteRoleContext.js";
 import BillPositionSummary from "../../../components/BillPositionSummary.astro";
 import TopNav from "../../../components/TopNav.astro";
 import SiteFooter from "../../../components/SiteFooter.astro";
@@ -76,7 +76,7 @@ catch(loadError) { console.error('Unable to establish voting role context',loadE
 const groups=groupStateVotes(governmentProfile,apiData?.voteHistory||[],inventory);
 const selectedGroup=requestedTerm && requestedBody ? groups.find(g=>g.termStart===requestedTerm&&g.body===requestedBody) : groups.find(g=>g.current) || groups[0];
 const scopedCache=canUsePersonGrade(inventory,selectedGroup);
-const scoreContext=selectedGroup?`${selectedGroup.label} · ${selectedGroup.coverage}${scopedCache?'':' shown'}`:'Office and term not established';
+const scoreContext=selectedGroup?`${selectedGroup.label} · ${scopedCache?selectedGroup.coverage:`${voteCoverage(selectedGroup.votes.map(voteYear))} shown`}`:'Office and term not established';
 const sessionYears=[...new Set((selectedGroup?.votes||[]).map(v=>Number(v.sessionyear)).filter(Boolean))];
 await Promise.all(sessionYears.map(async year=>{try{const summaries=await getBillSummaries({year});for(const [code,bill] of summaries)billSummaries.set(`${year}:${code}`,bill);}catch(loadError){console.error('Unable to load session testimony',year,loadError);}}));
 let votes = (selectedGroup?.votes || []).map((vote) =>

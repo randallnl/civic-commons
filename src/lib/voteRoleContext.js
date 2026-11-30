@@ -52,11 +52,10 @@ export async function stateVoteInventory(db, representative) {
   return r.results || [];
 }
 // The legacy cache spans the person's recorded legislative votes. Reuse it only
-// if the inventory establishes one office/term and annual session; otherwise use
-// a scoped calculation (the legacy cache is not keyed by bill session year).
+// if the inventory establishes one office/term; otherwise use a scoped calculation.
 export function canUsePersonGrade(inventory, group) {
   const keys=new Set(inventory.map(r=>stateVoteKey(r.legislativebody,voteYear(r))));
-  return Boolean(group?.body && group?.termStart && keys.size===1 && new Set(inventory.map(voteYear)).size===1 && keys.has(group.key));
+  return Boolean(group?.body && group?.termStart && keys.size===1 && keys.has(group.key));
 }
 export function localTermLabel(role) {
   const start=role.termStart || role.serviceStart, end=role.termEnd || role.termEndMonth || role.serviceEnd;

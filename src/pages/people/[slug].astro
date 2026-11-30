@@ -4,7 +4,7 @@ export const prerender = false;
 import { env } from "cloudflare:workers";
 import ArticleList from "../../components/ArticleList.astro";
 import StateVoteGroup from "../../components/StateVoteGroup.astro";
-import { groupStateVotes, stateVoteInventory, canUsePersonGrade, stateVoteKey, stateVotesHref } from "../../lib/voteRoleContext.js";
+import { groupStateVotes, stateVoteInventory, canUsePersonGrade, stateVoteKey, stateVotesHref, voteCoverage, voteYear } from "../../lib/voteRoleContext.js";
 import PersonGovernmentRoles from "../../components/PersonGovernmentRoles.astro";
 import LocalProfileRoles from "../../components/LocalProfileRoles.astro";
 import { getPersonGovernmentRoles } from "../../lib/localGovernment.js";
@@ -293,7 +293,7 @@ const primaryVotes = primaryVoteGroup?.votes || [];
 const scopedCache = canUsePersonGrade(voteInventory, primaryVoteGroup);
 const voteGrade = (scopedCache ? representativeGradeFor({...representative, voteHistory:primaryVotes},trackedBills,billSummaries) : representativeOnlineTestimonyGrade(primaryVotes,billSummaries)) || {label:'No scored votes available for this office and term.',percent:null};
 const voteTestimonyAlignmentPercent = testimonyAlignmentPercentForGrade(voteGrade);
-const voteScoreContext = primaryVoteGroup ? `${primaryVoteGroup.label} · ${primaryVoteGroup.coverage}${scopedCache ? '' : ' shown'}` : 'State legislative score · office and term not established';
+const voteScoreContext = primaryVoteGroup ? `${primaryVoteGroup.label} · ${scopedCache ? primaryVoteGroup.coverage : `${voteCoverage(primaryVotes.map(voteYear))} shown`}` : 'State legislative score · office and term not established';
 const voteAttendance = representativeVoteAttendance(primaryVotes);
 
 

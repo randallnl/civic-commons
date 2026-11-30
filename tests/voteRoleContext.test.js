@@ -15,7 +15,7 @@ test('unknown years and conflicting districts are not assigned to the current di
  const g=groupStateVotes({...profile,stateElectedRoles:[...profile.stateElectedRoles,{sessionYear:2025,legislativebody:'H',district:'10',active:1}]},[{legislativebody:'H'}]);assert.ok(!g[0].label.includes('District'));assert.equal(g.find(x=>!x.termStart).current,false);assert.equal(g.find(x=>!x.termStart).coverage,'Vote years not established');
 });
 test('a person-wide score is reused only when all vote records establish one role term',()=>{
- const g=groupStateVotes(profile,votes);assert.equal(canUsePersonGrade(votes,g[0]),false);assert.equal(canUsePersonGrade(votes.slice(0,2),g[0]),false);assert.equal(canUsePersonGrade(votes.slice(0,1),g[0]),true);assert.equal(canUsePersonGrade([],g[0]),false);assert.equal(canUsePersonGrade([{sessionyear:2026,legislativebody:'S'}],g[0]),false);
+ const g=groupStateVotes(profile,votes);assert.equal(canUsePersonGrade(votes,g[0]),false);assert.equal(canUsePersonGrade(votes.slice(0,2),g[0]),true);assert.equal(canUsePersonGrade(votes.slice(0,1),g[0]),true);assert.equal(canUsePersonGrade([],g[0]),false);assert.equal(canUsePersonGrade([{sessionyear:2026,legislativebody:'S'}],g[0]),false);
 });
 test('local votes honor appointments, early departures, and governing bodies',()=>{
  const base={governingBodyName:'Town Council',communityName:'Londonderry',governingBodyId:1};
