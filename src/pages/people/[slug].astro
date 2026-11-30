@@ -1601,67 +1601,47 @@ function uniqueTowns(towns = []) {
 
           {endorsements.length ? (
             <div class="endorsement-list">
-              {endorsements.map((endorsement, index) => (
-                <article class="endorsement-card">
-                  <div class="endorsement-card-main">
-                    <a class="endorsement-media" href={organizationPath(endorsement.organization)}>
+              {endorsements.map((endorsement) => (
+                <details class="endorsement-card">
+                  <summary>
+                    <span class="endorsement-media" aria-hidden="true">
                       {endorsementOrganizationLogo(endorsement) ? (
                         <img src={endorsementOrganizationLogo(endorsement)} alt="" loading="lazy" />
                       ) : (
                         <span>{endorsement.organization.name.slice(0, 1)}</span>
                       )}
-                    </a>
-                    <div>
-                      <div class="endorsement-topline">
-                        <strong>
-                          <a href={organizationPath(endorsement.organization)}>
-                            {endorsement.organization.name}
-                          </a>
-                        </strong>
-                        {endorsement.position && (
-                          <span class:list={[endorsementPillClass(endorsement)]}>
-                            {endorsement.position}
-                          </span>
-                        )}
-                      </div>
-
-                      {endorsement.statement && (
-                        <div class="endorsement-statement" data-expandable-statement>
-                          <p
-                            class="endorsement-preview"
-                            id={`endorsement-statement-${index}`}
-                            data-expandable-copy
-                          >
-                            {statementLinkSegments(endorsement.statement).map((segment) =>
-                              segment.href ? (
-                                <a href={segment.href} target="_blank" rel="noopener noreferrer">
-                                  {segment.text}
-                                </a>
-                              ) : segment.text
-                            )}
-                          </p>
-                          <button
-                            type="button"
-                            class="endorsement-expand"
-                            aria-controls={`endorsement-statement-${index}`}
-                            aria-expanded="false"
-                            data-expand-statement
-                            hidden
-                          >
-                            Show more
-                          </button>
-                        </div>
+                    </span>
+                    <span class="endorsement-topline">
+                      <strong>{endorsement.organization.name}</strong>
+                      {endorsement.position && (
+                        <span class:list={[endorsementPillClass(endorsement)]}>
+                          {endorsement.position}
+                        </span>
                       )}
-
-                      <div class="endorsement-meta">
-                        {endorsement.office && <span>{endorsement.office}</span>}
-                        {endorsement.district && <span>{endorsement.district}</span>}
-                        {endorsement.electionYear && <span>{endorsement.electionYear}</span>}
-                        {endorsement.date && <span>{formatDate(endorsement.date)}</span>}
-                      </div>
+                    </span>
+                    <span class="endorsement-toggle" aria-hidden="true"><span class="more">+</span><span class="less">−</span></span>
+                  </summary>
+                  <div class="endorsement-details">
+                    {endorsement.statement && (
+                      <p class="endorsement-statement">
+                        {statementLinkSegments(endorsement.statement).map((segment) =>
+                          segment.href ? (
+                            <a href={segment.href} target="_blank" rel="noopener noreferrer">
+                              {segment.text}
+                            </a>
+                          ) : segment.text
+                        )}
+                      </p>
+                    )}
+                    <div class="endorsement-meta">
+                      {endorsement.office && <span>{endorsement.office}</span>}
+                      {endorsement.district && <span>{endorsement.district}</span>}
+                      {endorsement.electionYear && <span>{endorsement.electionYear}</span>}
+                      {endorsement.date && <span>{formatDate(endorsement.date)}</span>}
                     </div>
+                    <a class="endorsement-organization-link" href={organizationPath(endorsement.organization)}>View organization</a>
                   </div>
-                </article>
+                </details>
               ))}
             </div>
           ) : (
@@ -2391,26 +2371,6 @@ function uniqueTowns(towns = []) {
       } catch {
         // Recently viewed profiles are a convenience; ignore storage failures.
       }
-    </script>
-    <script>
-      (() => {
-        const statements = Array.from(document.querySelectorAll("[data-expandable-statement]"));
-
-        statements.forEach((statement) => {
-          const copy = statement.querySelector("[data-expandable-copy]");
-          const toggle = statement.querySelector("[data-expand-statement]");
-          if (!(copy instanceof HTMLElement) || !(toggle instanceof HTMLButtonElement)) return;
-
-          if (copy.scrollHeight <= copy.clientHeight + 1) return;
-          toggle.hidden = false;
-
-          toggle.addEventListener("click", () => {
-            const expanded = statement.classList.toggle("is-expanded");
-            toggle.setAttribute("aria-expanded", expanded ? "true" : "false");
-            toggle.textContent = expanded ? "Show less" : "Show more";
-          });
-        });
-      })();
     </script>
     <script>
       (() => {
@@ -3761,141 +3721,32 @@ function uniqueTowns(towns = []) {
   }
 
   .endorsements-panel .section-heading {
-    align-items: start;
-    display: flex;
-    gap: 12px;
-    justify-content: space-between;
+    align-items:start;display:flex;gap:10px;justify-content:space-between;margin-bottom:12px;
   }
-
-  .endorsement-list {
-    display: grid;
-    gap: 12px;
-  }
-
-  .endorsement-list article {
-    background: #f8fafc;
-    border: 1px solid #d1d5db;
-    border-radius: 8px;
-    padding: 14px;
-  }
-
-  .endorsement-card-main {
-    align-items: start;
-    display: grid;
-    gap: 12px;
-    grid-template-columns: 58px minmax(0, 1fr);
-  }
-
-  .endorsement-media {
-    align-items: center;
-    aspect-ratio: 1;
-    background: #ffffff;
-    border: 1px solid #d1d5db;
-    border-radius: 10px;
-    color: #1f2933;
-    display: inline-flex;
-    justify-content: center;
-    overflow: hidden;
-    text-decoration: none;
-  }
-
-  .endorsement-media img {
-    height: 100%;
-    object-fit: contain;
-    padding: 6px;
-    width: 100%;
-  }
-
-  .endorsement-media span {
-    font-size: 1.35rem;
-    font-weight: 950;
-  }
-
-  .endorsement-topline {
-    align-items: center;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    justify-content: space-between;
-  }
-
-  .endorsement-topline span {
-    background: #e7f7ec;
-    border: 1px solid #86c894;
-    border-radius: 999px;
-    color: #166534;
-    font-size: 0.78rem;
-    font-weight: 900;
-    padding: 5px 8px;
-  }
-
-  .endorsement-topline span.warning {
-    background: #eef2f7;
-    border-color: #94a3b8;
-    color: #334155;
-  }
-
-  .endorsement-topline span.oppose {
-    border-color: rgba(185, 28, 28, 0.24);
-    background: rgba(254, 226, 226, 0.88);
-    color: #991b1b;
-  }
-
-  .endorsement-preview {
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 3;
-    display: -webkit-box;
-    overflow: hidden;
-  }
-
-  .endorsement-statement.is-expanded .endorsement-preview {
-    -webkit-line-clamp: unset;
-    display: block;
-    overflow: visible;
-  }
-
-  .endorsement-preview a {
-    color: #1d4ed8;
-    overflow-wrap: anywhere;
-    text-decoration: underline;
-    text-underline-offset: 2px;
-  }
-
-  .endorsement-expand {
-    appearance: none;
-    background: transparent;
-    border: 0;
-    color: #1d4ed8;
-    cursor: pointer;
-    font: inherit;
-    font-size: 0.82rem;
-    font-weight: 900;
-    margin-top: 6px;
-    padding: 0;
-    text-decoration: underline;
-    text-underline-offset: 2px;
-  }
-
-  .endorsement-expand:hover {
-    color: #1e3a8a;
-  }
-
-  .endorsement-list p {
-    color: #4b5563;
-    font-weight: 800;
-    line-height: 1.5;
-    margin: 8px 0 0;
-  }
-
-  .endorsement-meta {
-    color: #6b7280;
-    display: flex;
-    flex-wrap: wrap;
-    font-size: 0.82rem;
-    font-weight: 900;
-    gap: 8px;
-    margin-top: 10px;
-  }
+  .endorsements-panel .section-heading h2 { font-size:1.2rem;line-height:1.2; }
+  .endorsement-list { display:grid;gap:7px; }
+  .endorsement-card { background:#fff;border:1px solid #d1d5db;border-radius:8px;overflow:hidden;min-width:0; }
+  .endorsement-card > summary { display:flex;align-items:center;gap:9px;padding:11px 10px;cursor:pointer;list-style:none; }
+  .endorsement-card > summary::-webkit-details-marker { display:none; }
+  .endorsement-card > summary:hover { background:#f1f5f9; }
+  .endorsement-card > summary:focus-visible { outline:3px solid #1d4ed8;outline-offset:-3px; }
+  .endorsement-media { display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;flex:0 0 32px;background:#fff;border:1px solid #e2e8f0;border-radius:6px;overflow:hidden;color:#1f2933; }
+  .endorsement-media img { height:100%;width:100%;object-fit:contain;padding:3px;box-sizing:border-box; }
+  .endorsement-media span { font-size:1rem;font-weight:950; }
+  .endorsement-topline { display:grid;gap:5px;min-width:0;flex:1; }
+  .endorsement-topline strong { color:#1f2933;font-size:.85rem;line-height:1.3;overflow-wrap:anywhere; }
+  .endorsement-topline > span { justify-self:start;background:#e7f7ec;border:1px solid #86c894;border-radius:5px;color:#166534;font-size:.7rem;font-weight:800;line-height:1.3;padding:3px 5px;overflow-wrap:anywhere; }
+  .endorsement-topline > span.warning { background:#eef2f7;border-color:#94a3b8;color:#334155; }
+  .endorsement-topline > span.oppose { border-color:rgba(185,28,28,.24);background:rgba(254,226,226,.88);color:#991b1b; }
+  .endorsement-toggle { flex-shrink:0;font-size:1.2rem;color:#53616c; }
+  .endorsement-toggle .less { display:none; }
+  .endorsement-card[open] > summary .more { display:none; }
+  .endorsement-card[open] > summary .less { display:inline; }
+  .endorsement-details { border-top:1px solid #e2e8f0;background:#f8fafc;padding:12px;overflow-wrap:anywhere; }
+  .endorsement-statement { color:#4b5563;font-size:.85rem;font-weight:500;line-height:1.5;margin:0; }
+  .endorsement-details a { color:#1d4ed8;text-decoration:underline;text-underline-offset:2px; }
+  .endorsement-meta { color:#53616c;display:flex;flex-wrap:wrap;font-size:.75rem;font-weight:700;gap:6px;margin-top:10px; }
+  .endorsement-organization-link { display:inline-block;font-size:.8rem;font-weight:800;margin-top:10px; }
 
   .vote-list,
   .side-list,
