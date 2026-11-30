@@ -3,6 +3,8 @@ export const prerender = false;
 
 import { env } from "cloudflare:workers";
 import ArticleList from "../../components/ArticleList.astro";
+import LocalProfileRoles from "../../components/LocalProfileRoles.astro";
+import { getLocalPersonProfile, localDateLabel, safePublicUrl } from "../../lib/localDirectory.js";
 import BillPositionSummary from "../../components/BillPositionSummary.astro";
 import CommunityUpdates from "../../components/CommunityUpdates.astro";
 import GlobalTheme from "../../components/GlobalTheme.astro";
@@ -89,6 +91,12 @@ const adminSession = await currentAdminSession(Astro.request);
 const message = Astro.url.searchParams.get("message") || "";
 const error = Astro.url.searchParams.get("error") || "";
 const adminEditInitiallyOpen = adminSession && Astro.url.searchParams.get("edit") === "1";
+let localProfile = null;
+try { localProfile = await getLocalPersonProfile(env.d1_db, slug); }
+catch (error) { console.error("Unable to load local profile roles", error); }
+if (localProfile && !localProfile.person.gcPersonid && !localProfile.person.filerEntityNumber) {
+  return Astro.rewrite(`/local/people/${localProfile.person.slug}`);
+}
 
 try {
   apiData = await getRepresentative(slug);
@@ -109,6 +117,7 @@ if (!representative) {
 }
 
 if (!representative && (!candidateFallback?.filerEntityNumber && !candidateFallback?.name)) {
+  if (localProfile) return Astro.rewrite(`/local/people/${localProfile.person.slug}`);
   return Astro.redirect("/404");
 }
 
@@ -124,8 +133,11 @@ const requestedCommunityUpdateId = validCommunityUpdateId(Astro.url.searchParams
 const profileShareCapture = Astro.url.searchParams.get("share-preview") === "1";
 let profileRevision = "original";
 let canonicalPersonId = Number(profileCandidate?.personId || 0) || 0;
+let profileRow = null;
 try {
-  const profileRow = await env.d1_db?.prepare("SELECT id, updated_at FROM d1_people WHERE slug = ? LIMIT 1")
+  profileRow = await env.d1_db?.prepare(
+    "SELECT id, profile_bio, profile_bio_source_url, updated_at FROM d1_people WHERE slug = ? LIMIT 1",
+  )
     .bind(canonicalProfileSlug).first();
   canonicalPersonId = Number(profileRow?.id || canonicalPersonId) || 0;
   profileRevision = profileRow?.updated_at || profileRevision;
@@ -136,7 +148,8 @@ const person = {
   id: representative?.personid || representative?.id || profileCandidate?.personId || profileCandidate?.filerEntityNumber || canonicalProfileSlug,
   full_name: representative?.name || candidateName(profileCandidate) || "Civic Profile",
   slug: canonicalProfileSlug,
-  bio: representative?.notes || profileCandidate?.notes || "",
+  bio: profileRow?.profile_bio || representative?.notes || profileCandidate?.profileBio || profileCandidate?.notes || "",
+  bioSourceUrl: profileRow?.profile_bio_source_url || profileCandidate?.profileBioSourceUrl || "",
   photo_url: representative?.photo || profileCandidate?.photoUrl || profileCandidate?.legislatorPhotoUrl || "",
   party: representative?.party || profileCandidate?.politicalParty || profileCandidate?.party || "",
   email: representative?.email || profileCandidate?.candidateEmail || "",
@@ -152,6 +165,17 @@ const person = {
   x_url: socialField(representative, profileCandidate, "x"),
   bluesky_url: socialField(representative, profileCandidate, "bluesky"),
 };
+// Reviewed local edits use the canonical record immediately, including deliberate
+// removals, rather than falling back to cached state-source contact fields.
+if (localProfile?.person.profileVerifiedOn) {
+  const canonical = localProfile.person;
+  Object.assign(person, {
+    full_name: canonical.displayName,
+    bio: canonical.profileBio || "", bioSourceUrl: canonical.profileBioSourceUrl || "",
+    photo_url: canonical.photoUrl || "", email: canonical.email || "",
+    phone: canonical.phone || "", website_url: canonical.websiteUrl || "",
+  });
+}
 const profileUrlAliases =
   representative?.profileUrlAliases ||
   representative?.profile_url_aliases ||
@@ -1072,7 +1096,7 @@ function uniqueTowns(towns = []) {
       {error && <p class="status-message error">{error}</p>}
       {message && <p class="status-message success">{message}</p>}
 
-      {adminSession && (
+      {adminSession && (!localProfile || adminSession.canUseSourceDataTools) && (
         <section class="admin-edit-toolbar" aria-label="Admin profile tools">
           <div>
             <p class="eyebrow">Admin</p>
@@ -1144,7 +1168,14 @@ function uniqueTowns(towns = []) {
           </div>
 
           {person.bio ? (
-            <p class="bio">{person.bio}</p>
+            <div class="bio">
+              <p>{person.bio}</p>
+              {person.bioSourceUrl && (
+                <a class="bio-source" href={person.bioSourceUrl} target="_blank" rel="noreferrer">
+                  Source: organization records <ExternalLink size={14} strokeWidth={2} aria-hidden="true" />
+                </a>
+              )}
+            </div>
           ) : !hasLegislatorProfile ? (
             <p class="bio">
               Profile details are being assembled from public civic records.
@@ -1229,6 +1260,15 @@ function uniqueTowns(towns = []) {
           </aside>
         </div>
       </section>
+
+      {localProfile && <>
+        <LocalProfileRoles profile={localProfile} />
+        <p><a href={`/volunteer/local-government?personId=${localProfile.person.id}`}>Submit a profile or local role update for review</a></p>
+        <p>{localProfile.person.profileVerifiedOn ? `Profile information verified ${localDateLabel(localProfile.person.profileVerifiedOn)}` : "Local role verification dates are shown with each source."}
+          {safePublicUrl(localProfile.person.profileSourceUrl) && <> · <a href={safePublicUrl(localProfile.person.profileSourceUrl)}>Profile source</a></>}
+          {adminSession?.canUseSourceDataTools && <> · <a href={`/admin/local-government?personId=${localProfile.person.id}`}>Edit local profile and roles</a></>}
+        </p>
+      </>}
 
       {profileResourceLinks.length > 0 && (
         <nav class="resource-link-bar" aria-label="Profile links">
@@ -1371,7 +1411,7 @@ function uniqueTowns(towns = []) {
               >
                 Submit Campaign Information
               </button>
-              {adminSession && currentCandidateProfile && (
+              {adminSession && (!localProfile || adminSession.canUseSourceDataTools) && currentCandidateProfile && (
                 <button
                   type="button"
                   class="section-action"
@@ -1839,7 +1879,7 @@ function uniqueTowns(towns = []) {
       </aside>
       </section>
 
-      {adminSession && (
+      {adminSession && (!localProfile || adminSession.canUseSourceDataTools) && (
         <section class="panel admin-edit-panel" data-admin-edit-panel hidden={!adminEditInitiallyOpen}>
           <div class="section-heading">
             <p class="eyebrow">Admin</p>
@@ -3723,6 +3763,20 @@ function uniqueTowns(towns = []) {
     line-height: 1.65;
     margin: 20px 0 0;
     max-width: 720px;
+  }
+
+  .bio p {
+    margin: 0;
+  }
+
+  .bio-source {
+    align-items: center;
+    color: #9a3412;
+    display: inline-flex;
+    font-size: 0.88rem;
+    font-weight: 800;
+    gap: 5px;
+    margin-top: 8px;
   }
 
   .contact-actions {

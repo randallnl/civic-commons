@@ -1,0 +1,20 @@
+---
+import {env} from "cloudflare:workers";
+import {listPublishedDecisions,namedVotes} from "../lib/meetingDecisions.js";
+import {localDateLabel} from "../lib/localDirectory.js";
+import LocalRoleCard from "./LocalRoleCard.astro";
+import { localCandidateGroup } from "../lib/localDirectory.js";
+const { profile } = Astro.props;
+const sections = [
+  { title: "Local offices", roles: profile?.localOfficeRoles || [] },
+  { title: "Upcoming local candidacies", roles: (profile?.localCandidateRoles || []).filter(r => localCandidateGroup(r) === "candidates") },
+  { title: "Past local candidacies", roles: (profile?.localCandidateRoles || []).filter(r => localCandidateGroup(r) === "history") },
+].filter(s => s.roles.length);
+let decisions={rows:[],nextCursor:0},decisionsFailed=false;
+if(profile?.person?.id&&sections.length){try{decisions=await listPublishedDecisions(env.d1_db,{personId:profile.person.id,limit:5});}catch(e){console.error('Unable to load local decision votes',e);decisionsFailed=true;}}
+---
+{sections.length > 0 && <section class="local-profile-roles" aria-label="Local offices and candidacies">
+  {sections.map(section => <section><h2>{section.title}</h2><div class="local-roles-grid">{section.roles.map(role => <LocalRoleCard role={role} showPerson={false} />)}</div></section>)}
+  <section><h2>Recorded meeting votes</h2>{decisionsFailed?<p>Meeting records are temporarily unavailable.</p>:decisions.rows.length?<ul>{decisions.rows.map(d=><li><a href={`/local/londonderry-nh/decisions/${d.id}`}>{d.title}</a> · {localDateLabel(d.meetingDate)} · <strong>{namedVotes[d.personVote]}</strong></li>)}</ul>:<p>No individual meeting votes have been published for this person yet.</p>}{decisions.nextCursor>0&&<a href={`/local/londonderry-nh/decisions?person=${profile.person.id}`}>All recorded meeting votes</a>}<p><a href="/local/londonderry-nh/decisions">Explore Londonderry meeting decisions</a></p></section>
+</section>}
+<style>.local-profile-roles{display:grid;gap:28px;margin:30px 0}.local-profile-roles h2{font-size:1.7rem;margin:0 0 16px}.local-roles-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}@media(max-width:700px){.local-roles-grid{grid-template-columns:1fr}}</style>

@@ -1,0 +1,5 @@
+---
+export const prerender=false;
+if(!/^\d+$/.test(Astro.params.id||''))return new Response('Submission not found',{status:404});
+return Astro.rewrite('/admin/local-changes/'+Astro.params.id);
+---

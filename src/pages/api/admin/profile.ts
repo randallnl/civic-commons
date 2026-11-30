@@ -1,4 +1,5 @@
 export const prerender = false;
+import { hasLocalProfileTarget, localReviewRequiredMessage } from '../../../lib/localPublicationAccess.js';
 
 import {
   adminDb,
@@ -176,6 +177,9 @@ export async function POST({ request }) {
     }
 
     if (!canEditProfiles(auth.session)) return forbiddenAdminResponse();
+    if (auth.session.role !== 'super_admin' && await hasLocalProfileTarget(adminDb(), [entityKey, form.get('gcPersonid'), form.get('filerEntityNumber'), form.get('linkedRepresentativePersonId'), form.get('linkedCandidateFilerEntityNumber')])) {
+      return forbiddenAdminResponse(localReviewRequiredMessage);
+    }
 
     const data = {};
     for (const field of fields) {

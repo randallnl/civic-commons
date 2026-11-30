@@ -1,0 +1,353 @@
+{
+  "communitySlug": "londonderry-nh",
+  "verifiedOn": "2026-11-30",
+  "currentOfficials": [
+    {
+      "displayName": "Ron Dunn",
+      "governingBodySlug": "town-council",
+      "officeSlug": "councilor",
+      "leadershipTitle": "Chair",
+      "status": "current",
+      "entryMethod": "elected",
+      "termKind": "full",
+      "serviceStart": null,
+      "termStart": null,
+      "termEnd": null,
+      "termEndMonth": "2029-03",
+      "termEndPrecision": "month",
+      "email": null,
+      "contactUrl": "https://www.londonderrynh.gov/formcenter/Individual-User-Forms-gov-8/Contact-Ron-Dunn-64",
+      "sourceUrl": "https://www.londonderrynh.gov/378/Town-Council",
+      "sourceNote": "Official current-members roster gives term expiration month, not exact start/end dates. Individual email link opens a contact form; no email inferred.",
+      "verifiedOn": "2026-11-30"
+    },
+    {
+      "displayName": "Shawn Faber",
+      "governingBodySlug": "town-council",
+      "officeSlug": "councilor",
+      "leadershipTitle": "Vice Chair",
+      "status": "current",
+      "entryMethod": "elected",
+      "termKind": "full",
+      "serviceStart": null,
+      "termStart": null,
+      "termEnd": null,
+      "termEndMonth": "2027-03",
+      "termEndPrecision": "month",
+      "email": null,
+      "contactUrl": "https://www.londonderrynh.gov/formcenter/Individual-User-Forms-gov-8/Contact-Shawn-Faber-65",
+      "sourceUrl": "https://www.londonderrynh.gov/378/Town-Council",
+      "sourceNote": "Official current-members roster gives term expiration month, not exact start/end dates. Individual email link opens a contact form; no email inferred.",
+      "verifiedOn": "2026-11-30"
+    },
+    {
+      "displayName": "Dan Bouchard",
+      "governingBodySlug": "town-council",
+      "officeSlug": "councilor",
+      "leadershipTitle": null,
+      "status": "current",
+      "entryMethod": "elected",
+      "termKind": "full",
+      "serviceStart": null,
+      "termStart": null,
+      "termEnd": null,
+      "termEndMonth": "2028-03",
+      "termEndPrecision": "month",
+      "email": null,
+      "contactUrl": "https://www.londonderrynh.gov/formcenter/Individual-User-Forms-gov-8/Contact-Dan-Bouchard-67",
+      "sourceUrl": "https://www.londonderrynh.gov/378/Town-Council",
+      "sourceNote": "Official current-members roster gives term expiration month, not exact start/end dates. Individual email link opens a contact form; no email inferred.",
+      "verifiedOn": "2026-11-30"
+    },
+    {
+      "displayName": "Ted Combes",
+      "governingBodySlug": "town-council",
+      "officeSlug": "councilor",
+      "leadershipTitle": null,
+      "status": "current",
+      "entryMethod": "elected",
+      "termKind": "full",
+      "serviceStart": null,
+      "termStart": null,
+      "termEnd": null,
+      "termEndMonth": "2029-03",
+      "termEndPrecision": "month",
+      "email": null,
+      "contactUrl": "https://www.londonderrynh.gov/formcenter/Individual-User-Forms-gov-8/Contact-Ted-Combes-66",
+      "sourceUrl": "https://www.londonderrynh.gov/378/Town-Council",
+      "sourceNote": "Official current-members roster gives term expiration month, not exact start/end dates. Individual email link opens a contact form; no email inferred.",
+      "verifiedOn": "2026-11-30"
+    },
+    {
+      "displayName": "Deb Paul",
+      "governingBodySlug": "town-council",
+      "officeSlug": "councilor",
+      "leadershipTitle": null,
+      "status": "current",
+      "entryMethod": "elected",
+      "termKind": "full",
+      "serviceStart": null,
+      "termStart": null,
+      "termEnd": null,
+      "termEndMonth": "2028-03",
+      "termEndPrecision": "month",
+      "email": null,
+      "contactUrl": "https://www.londonderrynh.gov/formcenter/Individual-User-Forms-gov-8/Contact-Deb-Paul-68",
+      "sourceUrl": "https://www.londonderrynh.gov/378/Town-Council",
+      "sourceNote": "Official current-members roster gives term expiration month, not exact start/end dates. Individual email link opens a contact form; no email inferred.",
+      "verifiedOn": "2026-11-30"
+    },
+    {
+      "displayName": "Bob Slater",
+      "governingBodySlug": "school-board",
+      "officeSlug": "board-member",
+      "leadershipTitle": "Chair",
+      "status": "current",
+      "entryMethod": "elected",
+      "termKind": "full",
+      "serviceStart": null,
+      "termStart": null,
+      "termEnd": null,
+      "termEndMonth": "2029-03",
+      "termEndPrecision": "month",
+      "email": "bslater@londonderry.org",
+      "contactUrl": "mailto:bslater@londonderry.org",
+      "sourceUrl": "https://www.londonderry.org/school-board/board-members",
+      "sourceNote": "Official board-members roster gives term expiration month, not exact service start/end dates.",
+      "verifiedOn": "2026-11-30"
+    },
+    {
+      "displayName": "Amanda Butcher",
+      "governingBodySlug": "school-board",
+      "officeSlug": "board-member",
+      "leadershipTitle": "Vice Chair",
+      "status": "current",
+      "entryMethod": "elected",
+      "termKind": "full",
+      "serviceStart": null,
+      "termStart": null,
+      "termEnd": null,
+      "termEndMonth": "2027-03",
+      "termEndPrecision": "month",
+      "email": "abutcher@londonderry.org",
+      "contactUrl": "mailto:abutcher@londonderry.org",
+      "sourceUrl": "https://www.londonderry.org/school-board/board-members",
+      "sourceNote": "Official board-members roster gives term expiration month, not exact service start/end dates.",
+      "verifiedOn": "2026-11-30"
+    },
+    {
+      "displayName": "Kevin Gray",
+      "governingBodySlug": "school-board",
+      "officeSlug": "board-member",
+      "leadershipTitle": null,
+      "status": "current",
+      "entryMethod": "elected",
+      "termKind": "full",
+      "serviceStart": null,
+      "termStart": null,
+      "termEnd": null,
+      "termEndMonth": "2028-03",
+      "termEndPrecision": "month",
+      "email": "kgray@londonderry.org",
+      "contactUrl": "mailto:kgray@londonderry.org",
+      "sourceUrl": "https://www.londonderry.org/school-board/board-members",
+      "sourceNote": "Official board-members roster gives term expiration month, not exact service start/end dates.",
+      "verifiedOn": "2026-11-30"
+    },
+    {
+      "displayName": "Sara Loughlin",
+      "governingBodySlug": "school-board",
+      "officeSlug": "board-member",
+      "leadershipTitle": null,
+      "status": "current",
+      "entryMethod": "elected",
+      "termKind": "full",
+      "serviceStart": null,
+      "termStart": null,
+      "termEnd": null,
+      "termEndMonth": "2027-03",
+      "termEndPrecision": "month",
+      "email": "sloughlin@londonderry.org",
+      "contactUrl": "mailto:sloughlin@londonderry.org",
+      "sourceUrl": "https://www.londonderry.org/school-board/board-members",
+      "sourceNote": "Official board-members roster gives term expiration month, not exact service start/end dates.",
+      "verifiedOn": "2026-11-30"
+    },
+    {
+      "displayName": "Tim Porter",
+      "governingBodySlug": "school-board",
+      "officeSlug": "board-member",
+      "leadershipTitle": null,
+      "status": "current",
+      "entryMethod": "elected",
+      "termKind": "full",
+      "serviceStart": null,
+      "termStart": null,
+      "termEnd": null,
+      "termEndMonth": "2029-03",
+      "termEndPrecision": "month",
+      "email": "tporter@londonderry.org",
+      "contactUrl": "mailto:tporter@londonderry.org",
+      "sourceUrl": "https://www.londonderry.org/school-board/board-members",
+      "sourceNote": "Official board-members roster gives term expiration month, not exact service start/end dates.",
+      "verifiedOn": "2026-11-30"
+    }
+  ],
+  "elections": [
+    {
+      "governingBodySlug": "town-council",
+      "officeSlug": "councilor",
+      "electionDate": "2026-03-10",
+      "electionType": "regular",
+      "seatsAvailable": 2,
+      "termKind": "full",
+      "termLengthYears": 3,
+      "termStart": null,
+      "termEnd": null,
+      "sourceUrl": "https://www.londonderrynh.gov/DocumentCenter/View/2480/2026-03-10-Town-School-Election-Results-Official-PDF",
+      "sourceNote": "Official Tally Report, page 1, totals column; generated March 11, 2026. Top two named vote-getters elected in each two-seat contest; consistent with current official rosters.",
+      "verifiedOn": "2026-11-30",
+      "ballotsCast": 4662,
+      "aggregateWriteInVotes": 27,
+      "candidates": [
+        {
+          "displayName": "Alan Roy",
+          "votesReceived": 1187,
+          "status": "not_elected",
+          "sourceUrl": "https://www.londonderrynh.gov/DocumentCenter/View/2480/2026-03-10-Town-School-Election-Results-Official-PDF",
+          "sourceNote": "Official Tally Report, page 1, totals column.",
+          "verifiedOn": "2026-11-30"
+        },
+        {
+          "displayName": "Ted Combes",
+          "votesReceived": 2337,
+          "status": "elected",
+          "sourceUrl": "https://www.londonderrynh.gov/DocumentCenter/View/2480/2026-03-10-Town-School-Election-Results-Official-PDF",
+          "sourceNote": "Official Tally Report, page 1, totals column.",
+          "verifiedOn": "2026-11-30"
+        },
+        {
+          "displayName": "Ron Dunn",
+          "votesReceived": 2369,
+          "status": "elected",
+          "sourceUrl": "https://www.londonderrynh.gov/DocumentCenter/View/2480/2026-03-10-Town-School-Election-Results-Official-PDF",
+          "sourceNote": "Official Tally Report, page 1, totals column.",
+          "verifiedOn": "2026-11-30"
+        },
+        {
+          "displayName": "Kristine Perez",
+          "votesReceived": 1691,
+          "status": "not_elected",
+          "sourceUrl": "https://www.londonderrynh.gov/DocumentCenter/View/2480/2026-03-10-Town-School-Election-Results-Official-PDF",
+          "sourceNote": "Official Tally Report, page 1, totals column.",
+          "verifiedOn": "2026-11-30"
+        }
+      ]
+    },
+    {
+      "governingBodySlug": "school-board",
+      "officeSlug": "board-member",
+      "electionDate": "2026-03-10",
+      "electionType": "regular",
+      "seatsAvailable": 2,
+      "termKind": "full",
+      "termLengthYears": 3,
+      "termStart": null,
+      "termEnd": null,
+      "sourceUrl": "https://www.londonderrynh.gov/DocumentCenter/View/2480/2026-03-10-Town-School-Election-Results-Official-PDF",
+      "sourceNote": "Official Tally Report, page 1, totals column; generated March 11, 2026. Top two named vote-getters elected in each two-seat contest; consistent with current official rosters.",
+      "verifiedOn": "2026-11-30",
+      "ballotsCast": 4661,
+      "aggregateWriteInVotes": 31,
+      "candidates": [
+        {
+          "displayName": "Kent Bachir",
+          "votesReceived": 823,
+          "status": "not_elected",
+          "sourceUrl": "https://www.londonderrynh.gov/DocumentCenter/View/2480/2026-03-10-Town-School-Election-Results-Official-PDF",
+          "sourceNote": "Official Tally Report, page 1, totals column.",
+          "verifiedOn": "2026-11-30"
+        },
+        {
+          "displayName": "Tim Porter",
+          "votesReceived": 3256,
+          "status": "elected",
+          "sourceUrl": "https://www.londonderrynh.gov/DocumentCenter/View/2480/2026-03-10-Town-School-Election-Results-Official-PDF",
+          "sourceNote": "Official Tally Report, page 1, totals column.",
+          "verifiedOn": "2026-11-30"
+        },
+        {
+          "displayName": "Bob Slater",
+          "votesReceived": 3156,
+          "status": "elected",
+          "sourceUrl": "https://www.londonderrynh.gov/DocumentCenter/View/2480/2026-03-10-Town-School-Election-Results-Official-PDF",
+          "sourceNote": "Official Tally Report, page 1, totals column.",
+          "verifiedOn": "2026-11-30"
+        }
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "url": "https://www.londonderrynh.gov/378/Town-Council",
+      "title": "Town Council current members",
+      "supports": [
+        "current council roster",
+        "leadership titles",
+        "term expiration months",
+        "official individual contact-form URLs"
+      ]
+    },
+    {
+      "url": "https://www.londonderry.org/school-board/board-members",
+      "title": "Londonderry School District Board Members",
+      "supports": [
+        "current school board roster",
+        "leadership titles",
+        "term expiration months",
+        "official individual emails"
+      ]
+    },
+    {
+      "url": "https://www.londonderrynh.gov/359/Filing-for-Office",
+      "title": "Filing for Office",
+      "supports": [
+        "2026 council filed candidates",
+        "2026 town and school election date",
+        "two seats and three-year terms for both bodies"
+      ]
+    },
+    {
+      "url": "https://www.londonderrynh.gov/DocumentCenter/View/2480/2026-03-10-Town-School-Election-Results-Official-PDF",
+      "title": "2026 Town & School Election Results \u2014 Official Tally Report",
+      "page": 1,
+      "verifiedVisually": true,
+      "supports": [
+        "all named ballot candidates in the two pilot contests",
+        "vote totals",
+        "seat counts",
+        "election date",
+        "three-year term length"
+      ]
+    },
+    {
+      "url": "https://www.londonderrynh.gov/AgendaCenter/ViewFile/Minutes/_03162026-1089",
+      "title": "Town Council March 16, 2026 minutes",
+      "supports": [
+        "all five council members present",
+        "Dunn elected chair and Faber elected vice chair at the organizational meeting"
+      ],
+      "doesNotEstablish": "Exact service start dates for the underlying council terms."
+    }
+  ],
+  "uncertainties": [
+    "No exact service-start dates established by the examined sources. Preserve nulls rather than substituting election day or the first observed meeting.",
+    "Term expiration dates are known only to the month. Preserve YYYY-MM precision; do not invent a day.",
+    "March 16, 2026 organizational meeting confirms council membership and chair selections but does not state swearing-in or underlying term start dates.",
+    "No upcoming 2027 candidacies were verified; the March 2026 candidates are historical as of November 30, 2026.",
+    "The town filing page omits school board candidate names; use the official results PDF for the complete three-person School Board ballot list.",
+    "Write-in totals are aggregate counts, not additional named candidates.",
+    "Source rosters do not provide full biographies. Initial biographical copy should be limited to verified role/term facts until supplied separately.",
+    "Home addresses printed on official pages were intentionally excluded."
+  ]
+}

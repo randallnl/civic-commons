@@ -1,0 +1,10 @@
+---
+import {decisionOutcomes,voteMethods,namedVotes,decisionSourceKinds} from '../lib/meetingDecisions.js';
+import {localDateLabel,safePublicUrl} from '../lib/localDirectory.js';
+const {decision:d,people=[],bodies=[]}=Astro.props;
+const person=v=>people.find(p=>p.id===v.personId);
+---
+<article class="decision-record"><h3>{d.title}</h3><p>{d.bodyName||bodies.find(b=>b.id===d.governingBodyId)?.name} · {localDateLabel(d.meetingDate)} · {d.meetingLabel}</p><dl><dt>Agenda item / motion</dt><dd>{d.agendaItem}</dd><dt>Outcome</dt><dd>{decisionOutcomes[d.outcome]}</dd></dl><p class="note">{d.decisionText}</p><h4>Recorded vote</h4><p>{voteMethods[d.voteMethod]} · Yes: {d.yesVotes??'Not recorded'} · No: {d.noVotes??'Not recorded'} · Abstained: {d.abstainVotes??'Not recorded'}</p>
+{d.votes?.length?<ul>{d.votes.map(v=><li>{v.slug||person(v)?.slug?<a href={`/people/${v.slug||person(v)?.slug}`}>{v.displayName||person(v)?.display_name}</a>:<span>Profile #{v.personId}</span>}: <strong>{namedVotes[v.vote]}</strong>{v.sourceNote&&<> — {v.sourceNote}</>}</li>)}</ul>:<p>Individual votes have not been recorded. Vote totals do not establish how any particular member voted.</p>}
+<h4>Supporting source</h4><p><a href={safePublicUrl(d.sourceUrl)} target="_blank" rel="noopener noreferrer">{decisionSourceKinds[d.sourceKind]}</a> · {d.sourceLocation}</p>{d.sourceKind==='draft_minutes'&&<p class="hint">This source is draft minutes and may be revised by the governing body.</p>}<p class="hint">Source checked {localDateLabel(d.verifiedOn)}. Only the votes listed here have been recorded; this is not a complete attendance record.</p></article>
+<style>.decision-record h3{font-size:1.4rem;margin:0 0 14px}.decision-record li{line-height:1.6;margin:10px 0}.decision-record h4{margin-bottom:8px;font-size:1.05rem}</style>

@@ -1,0 +1,69 @@
+---
+export const prerender=false;
+import {env} from 'cloudflare:workers';
+import TopNav from '../../../components/TopNav.astro';
+import SiteFooter from '../../../components/SiteFooter.astro';
+import LocalChangeFields from '../../../components/LocalChangeFields.astro';
+import {currentAdminSession} from '../../../lib/adminAuth';
+import {findLocalPersonMatches} from '../../../lib/localPeople.js';
+import {getPersonGovernmentRoles,getLocalGovernmentRecords} from '../../../lib/localGovernment.js';
+import {canSubmitLocalChanges,canReviewLocalChanges,getLocalChangeTarget,getLocalChange,listLocalChanges,changeLabels,changeStatusLabels} from '../../../lib/localChangeReview.js';
+import {localToday} from '../../../lib/localDirectory.js';
+const session=await currentAdminSession(Astro.request);
+Astro.response.headers.set('Cache-Control','no-store');
+if(session&&!canSubmitLocalChanges(session))return new Response('Your account does not have profile submission access.',{status:403});
+const params=Astro.url.searchParams,q=(params.get('q')||'').trim().slice(0,160);
+let matches=[],personId=Number(params.get('personId'))||0,target=null,roles=null,revision=null,error='',mine={rows:[],nextCursor:0};
+let kind=params.get('kind')||'profile',recordId=Number(params.get('recordId'))||null;
+let offices=[],contests=[],elections=[];
+if(session){try{
+ mine=await listLocalChanges(env.d1_db,session,{before:Number(params.get('before'))||0});
+ if(q)matches=await findLocalPersonMatches(env.d1_db,q);
+ if(params.get('revision')){revision=await getLocalChange(env.d1_db,session,Number(params.get('revision')));if(revision.submitted_by!==session.email.toLowerCase()||revision.status!=='needs_changes'||revision.revision_id)throw new Error('This submission cannot be revised here. Open its latest status below.');personId=revision.person_id;kind=revision.kind;recordId=revision.record_id;}
+ if(personId){roles=await getPersonGovernmentRoles(env.d1_db,personId);target=await getLocalChangeTarget(env.d1_db,{kind,personId,recordId});[offices,contests,elections]=await Promise.all(['office','contest','election'].map(type=>getLocalGovernmentRecords(env.d1_db,type)));}
+}catch(e){error=e.message;target=null;}}
+const values=target?{...(kind==='office-role'?{status:'current',entryMethod:'elected',termKind:'full'}:kind==='candidate-role'?{status:'announced'}:{}),...target.snapshot,...(revision?.proposed||{})}:{};
+const data=target?{kind,personId,recordId:target.recordId,base:target.snapshot,baselineToken:target.baselineToken,parentId:revision?.id||null}:null;
+---
+<html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><meta name="robots" content="noindex"/><title>Local updates | NH Deserves Better</title></head><body><TopNav/><main class="page local-workflow">
+ <a href="/volunteer/local-government">Volunteer workspace</a><header><p class="eyebrow">Volunteer workspace</p><h1>Help keep local profiles accurate</h1><p>Find a person, propose an update, and include a source. An administrator reviews every submission before it goes live.</p></header>
+ {!session?<section class="panel"><h2>Sign in to submit an update</h2><p>Use your approved volunteer account. After signing in, return to the volunteer workspace.</p><a class="button" href="/volunteer/sign-in">Sign in</a><p>New here? <a href="/volunteer-reviewers">Apply to volunteer</a>.</p></section>:<>
+ <nav class="actions"><a href="/volunteer/meeting-decisions">Record a meeting decision</a><a href="#my-submissions">My submissions</a>{canReviewLocalChanges(session)&&<a href="/volunteer/local-government?tab=review">Review submissions</a>}</nav>
+ {error&&<p role="alert" class="error">{error}</p>}
+ <section class="panel"><h2>1. Find the person</h2><form method="get" class="search"><label>Full name<input type="search" name="q" value={q} minlength="2" maxlength="160" required placeholder="For example, Ron Dunn"/></label><button>Find person</button></form>
+ {q&&<div class="matches">{matches.length?matches.map(p=><a href={`?personId=${p.id}`}>{p.displayName}{p.gcPersonid?' · State official profile':p.filerEntityNumber?' · State candidate profile':''}</a>):<p>No matching profiles. Try another spelling or ask an administrator to add the person.</p>}</div>}
+ </section>
+ {target&&<section class="panel"><h2>2. Propose an update for {target.person.display_name}</h2><a href={`/people/${target.person.slug}`}>View published profile</a>
+ {!revision&&<form method="get" class="choose"><input type="hidden" name="personId" value={personId}/><label>What would you like to update?<select name="selection" id="change-choice"><option value="profile:" selected={kind==='profile'}>Profile information</option>{roles.localOfficeRoles.map(r=><option value={`office-role:${r.id}`} selected={kind==='office-role'&&recordId===r.id}>{r.officeTitle} · {r.status}</option>)}{roles.localCandidateRoles.map(r=><option value={`candidate-role:${r.id}`} selected={kind==='candidate-role'&&recordId===r.id}>{r.contestName} · {r.electionDate}</option>)}<option value="office-role:" selected={kind==='office-role'&&!recordId}>Add an officeholder role</option><option value="candidate-role:" selected={kind==='candidate-role'&&!recordId}>Add a candidacy</option></select></label><button>Choose</button></form>}
+ {revision&&<aside class="feedback"><strong>Reviewer feedback</strong><p>{revision.review_note}</p><p>The form keeps your proposed changes. Review them against the latest published information before resubmitting.</p></aside>}
+ <form id="proposal-form"><LocalChangeFields kind={kind} values={values} offices={offices} contests={contests} elections={elections} today={localToday()}/><label>What changed, and how does the source support it?<textarea name="note" rows="3" required minlength="5" maxlength="2000" placeholder="For example: The official roster lists a new term ending in March 2029.">{revision?.submitter_note||''}</textarea></label><button type="submit" id="preview-button">Review your changes</button>
+ <section id="proposal-preview" hidden><h3>3. Check and submit</h3><p>These changes will stay private until approved.</p><div id="preview-fields"></div><button type="button" id="submit-proposal">Submit for review</button></section>
+ <p id="submission-status" role="status" aria-live="polite"></p></form><script id="proposal-data" type="application/json" set:html={JSON.stringify(data).replace(/</g,'\\u003c')}/>
+ </section>}
+ <section id="my-submissions" class="panel"><h2>My submissions</h2><p>Open a submission to see feedback or revise a returned update.</p>{mine.rows.length?<div class="submission-list">{mine.rows.map(s=><a href={`/volunteer/local-government/submissions/${s.id}`}><strong>{s.display_name} · {changeLabels[s.kind]}</strong><span>{changeStatusLabels[s.status]}{s.revision_id?' · Revised submission available':''} · {s.created_at.slice(0,10)}</span></a>)}</div>:<p>No submissions yet.</p>}{mine.nextCursor > 0 &&<a href={`?before=${mine.nextCursor}#my-submissions`}>Older submissions</a>}</section>
+ </>}
+</main><SiteFooter/></body></html>
+<script is:inline>
+(()=>{
+ const choice=document.querySelector('.choose');if(choice)choice.addEventListener('submit',e=>{e.preventDefault();const [kind,id]=document.getElementById('change-choice').value.split(':');const query=new URLSearchParams({personId:choice.elements.personId.value,kind});if(id)query.set('recordId',id);location.href='?'+query;});
+ const raw=document.getElementById('proposal-data');if(!raw)return;const data=JSON.parse(raw.textContent),form=document.getElementById('proposal-form'),preview=document.getElementById('proposal-preview'),status=document.getElementById('submission-status'),submit=document.getElementById('submit-proposal');
+ let proposed=null,requestKey=crypto.randomUUID(),saved=false;
+ const numeric=['officeId','contestId','votesReceived'];const emptyAsNull=['seatLabel','termStart','termEnd','termEndMonth','serviceStart','serviceEnd','sourceNote'];
+ form.addEventListener('input',()=>{if(!saved){preview.hidden=true;proposed=null;}});
+ form.addEventListener('submit',e=>{e.preventDefault();if(saved)return;const fields=Object.fromEntries(new FormData(form));delete fields.note;
+ for(const key of numeric)if(key in fields)fields[key]=fields[key]===''?null:Number(fields[key]);
+ for(const key of emptyAsNull)if(key in fields)fields[key]=fields[key]||null;
+ if(data.kind!=='profile')fields.personId=data.personId;
+ proposed=fields;const list=document.getElementById('preview-fields');list.replaceChildren();let count=0;
+ for(const [key,val] of Object.entries(fields)){if(key==='personId'||(val??'')===(data.base[key]??''))continue;count++;const row=document.createElement('p');const control=form.elements.namedItem(key);const label=control?.closest('label')?.firstChild?.textContent?.trim()||key;const after=control?.tagName==='SELECT'?control.selectedOptions[0]?.textContent:val;let before=data.base[key];if(control?.tagName==='SELECT')before=[...control.options].find(o=>o.value===String(before))?.textContent||before;row.textContent=label+': '+(before??'Not recorded')+' → '+(after||'Remove / leave blank');list.append(row);}
+ if(!count){status.textContent='No changes yet. Update a field or its verification date.';return;}status.textContent='';preview.hidden=false;preview.scrollIntoView({behavior:'smooth',block:'start'});
+ });
+ submit.addEventListener('click',async()=>{if(!proposed||saved)return;submit.disabled=true;status.textContent='Submitting…';try{
+ const r=await fetch('/api/admin/local-changes',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'submit',kind:data.kind,personId:data.personId,recordId:data.recordId,baselineToken:data.baselineToken,parentId:data.parentId,requestKey,proposed,note:form.elements.note.value})});
+ if(r.redirected)throw new Error('Your session expired. Sign in in another tab, then return here to submit.');const result=await r.json();if(!r.ok)throw new Error(result.error);saved=true;status.textContent='Submitted for review. The published profile has not changed. ';const link=document.createElement('a');link.href='/volunteer/local-government/submissions/'+result.submission.id;link.textContent='View submission';status.append(link);preview.hidden=true;document.getElementById('preview-button').disabled=true;
+ }catch(e){status.textContent=e.message;submit.disabled=false;}});
+})();
+</script>
+<style>
+ .local-workflow{max-width:940px}header{margin:30px 0}h1{font-size:clamp(2rem,5vw,3.4rem);line-height:1.1}p{line-height:1.6}a{color:#24495d}.eyebrow{font-weight:800;text-transform:uppercase;color:#775623}.panel{padding:26px;background:white;border:1px solid #ccd5dc;border-radius:16px;margin:24px 0}form{display:grid;gap:20px;margin:24px 0}label{display:grid;gap:8px;font-weight:750}input,select,textarea{box-sizing:border-box;min-width:0;width:100%;padding:12px;border:1px solid #aab6bf;border-radius:8px;font:inherit;background:white}button,.button{font:inherit;font-weight:750;background:#24495d;color:white;border:0;border-radius:8px;padding:13px 20px;cursor:pointer;justify-self:start}button:disabled{opacity:.6;cursor:default}.actions{display:flex;flex-wrap:wrap;gap:20px}.matches,.submission-list{display:grid;gap:12px}.matches a,.submission-list a{padding:16px;border:1px solid #d9dee4;border-radius:10px}.submission-list span{display:block;margin-top:8px;font-size:.9rem}.feedback,#proposal-preview{padding:20px;background:#f0f5f7;border-radius:12px}.error{padding:18px;background:#fff0ef}#preview-fields p{white-space:pre-wrap;overflow-wrap:anywhere}[hidden]{display:none!important}#submission-status:not(:empty){padding:18px;background:#edf5ef;border-radius:10px}@media(max-width:650px){.panel{padding:18px}}
+</style>

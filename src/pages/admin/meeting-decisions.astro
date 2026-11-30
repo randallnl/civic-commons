@@ -1,0 +1,19 @@
+---
+export const prerender=false;
+import {env} from 'cloudflare:workers';
+import Layout from '../../components/MeetingDecisionLayout.astro';
+import {currentAdminSession} from '../../lib/adminAuth';
+import {canReviewLocalChanges,changeStatusLabels} from '../../lib/localChangeReview.js';
+import {listDecisionSubmissions} from '../../lib/meetingDecisions.js';
+import {localDateLabel} from '../../lib/localDirectory.js';
+const session=await currentAdminSession(Astro.request);
+if(!session)return Astro.redirect('/volunteer/sign-in',303);
+if(!canReviewLocalChanges(session))return new Response('Only administrators can review the meeting decision queue.',{status:403});
+Astro.response.headers.set('Cache-Control','no-store');
+const status=Astro.url.searchParams.has('status')?Astro.url.searchParams.get('status'):'pending';
+let queue={rows:[],nextCursor:0},error='';
+try{queue=await listDecisionSubmissions(env.d1_db,session,{queue:true,status,before:Number(Astro.url.searchParams.get('before'))||0});}catch(e){error=e.message;}
+---
+<Layout title="Review meeting decisions" privatePage><nav class="actions"><a href="/volunteer/local-government">Volunteer workspace</a><a href="/volunteer/local-government?tab=review">Review profile and role updates</a></nav><header><h1>Review meeting decisions</h1><p>Check the description, outcome, and votes against the linked source before publishing.</p><a href="/volunteer/meeting-decisions">Record a decision / My submissions</a></header>
+<form method="get" class="filters"><label>Status<select name="status"><option value="" selected={status===''}>All submissions</option>{Object.entries(changeStatusLabels).map(([key,label])=><option value={key} selected={status===key}>{label}</option>)}</select></label><button>Filter</button></form>
+{error?<p role="alert">{error}</p>:queue.rows.length?<div class="listing">{queue.rows.map(s=><a href={`/volunteer/meeting-submissions/${s.id}`}><strong>{s.title}</strong><span>{s.body_name} · {localDateLabel(s.meeting_date)} · {changeStatusLabels[s.status]}</span><small>Submitted {s.created_at.slice(0,10)} by {s.submitted_by}</small></a>)}</div>:<p class="empty">No submissions match this status.</p>}{queue.nextCursor>0&&<a href={`?status=${status}&before=${queue.nextCursor}`}>Older submissions</a>}</Layout>

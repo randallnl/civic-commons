@@ -1,0 +1,9 @@
+---
+export const prerender=false;
+import Layout from '../../components/MeetingDecisionLayout.astro';
+import {currentAdminSession} from '../../lib/adminAuth';
+const session=await currentAdminSession(Astro.request);if(session)return Astro.redirect('/volunteer/local-government?tab=mine',303);
+Astro.response.headers.set('Cache-Control','no-store');
+const sent=Astro.url.searchParams.has('sent'),error=(Astro.url.searchParams.get('error')||'').slice(0,300);
+---
+<Layout title="Volunteer sign in" privatePage><a href="/volunteer/local-government">Volunteer workspace</a><header><h1>Sign in to volunteer</h1><p>Enter the email address for your approved volunteer account. We’ll send a sign-in link that returns you to your workspace.</p></header>{sent?<p class="notice" role="status">Your sign-in link has been sent. Check your inbox and open the link within 15 minutes.</p>:<form class="panel" action="/api/admin/request-login" method="post"><input type="hidden" name="workspace" value="volunteer"/><label>Email address<input type="email" name="email" autocomplete="email" required/></label><button>Send sign-in link</button>{error&&<p role="alert">{error}</p>}</form>}<p>Need an account? <a href="/volunteer-reviewers">Apply to volunteer</a>.</p></Layout>

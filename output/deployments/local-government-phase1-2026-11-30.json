@@ -1,0 +1,101 @@
+{
+  "phase": "Local government Phase 1",
+  "worker": "civic-commons",
+  "deployed_at": "2026-11-30T16:29:14.011719Z",
+  "deployment_id": "ce496d9c-e445-49f5-afed-8534134761aa",
+  "versions": [
+    {
+      "version_id": "1c6c6a32-da61-471e-aa92-e201b0126c99",
+      "percentage": 100
+    }
+  ],
+  "previous_version_id": "235d5160-ebe7-402b-9a2e-d922fd2cdadf",
+  "domains": [
+    "nhdeservesbetter.com",
+    "nhciviccommons.com"
+  ],
+  "migration": {
+    "file": "migrations/0048_local_government_roles.sql",
+    "database": "nhdb",
+    "sha256": "137f0da7a67015d186b7894f41fa2416a404ee4378de267b740fc2e5c326ec84",
+    "applied": true,
+    "recovery_bookmark_before": "0000913d-00000016-00005133-516a2b276ebf52f7d435a684c4102b5c",
+    "bookmark_after": "0000913d-00000020-00005133-b0963034b49d9d228364fa7f378be3e0",
+    "tracking": "Applied directly with wrangler d1 execute; existing shared d1_migrations ledger was not changed."
+  },
+  "database_verification": {
+    "local_tables": 8,
+    "communities": [
+      "Londonderry"
+    ],
+    "governing_bodies": [
+      "Town Council",
+      "School Board"
+    ],
+    "offices": [
+      "Town Councilor",
+      "School Board Member"
+    ],
+    "unchanged_counts": {
+      "people": 1381,
+      "state_office_roles": 417,
+      "state_candidate_roles": 1267
+    },
+    "local_office_roles": 0,
+    "local_candidate_roles": 0,
+    "seed_foreign_key_violations": 0
+  },
+  "validation": {
+    "tests_passed_before_release": 94,
+    "build": "passed",
+    "wrangler_dry_run": "passed",
+    "live_smoke_checks": [
+      {
+        "url": "https://nhdeservesbetter.com/",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "title": "NH Deserves Better",
+        "passed": true,
+        "errorTextDetected": false
+      },
+      {
+        "url": "https://nhciviccommons.com/",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "title": "NH Deserves Better",
+        "passed": true,
+        "errorTextDetected": false
+      },
+      {
+        "url": "https://nhdeservesbetter.com/people/sharon-carson-35",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "title": "Sharon Carson | NH Deserves Better",
+        "passed": true,
+        "errorTextDetected": false
+      },
+      {
+        "url": "https://nhdeservesbetter.com/candidates",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "title": "Candidates | NH Deserves Better",
+        "passed": true,
+        "errorTextDetected": false
+      },
+      {
+        "url": "https://nhdeservesbetter.com/api/admin/local-government?entityType=governing-body",
+        "status": 303,
+        "expected": 303,
+        "location": "https://nhdeservesbetter.com/admin",
+        "title": null,
+        "passed": true,
+        "errorTextDetected": false
+      }
+    ],
+    "authenticated_api_mutations": "Not exercised against production; covered by local integration tests."
+  }
+}

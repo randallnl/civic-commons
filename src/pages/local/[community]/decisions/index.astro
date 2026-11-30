@@ -1,0 +1,16 @@
+---
+export const prerender=false;
+import {env} from 'cloudflare:workers';
+import Layout from '../../../../components/MeetingDecisionLayout.astro';
+import {getDecisionBodies,listPublishedDecisions,decisionOutcomes,namedVotes} from '../../../../lib/meetingDecisions.js';
+import {localDateLabel} from '../../../../lib/localDirectory.js';
+if(Astro.params.community!=='londonderry-nh')return new Response('Community not found',{status:404});
+const p=Astro.url.searchParams,bodyId=Number(p.get('body')||0),date=p.get('date')||'',q=(p.get('q')||'').slice(0,120),personId=Number(p.get('person')||0);
+let bodies=[],result={rows:[],nextCursor:0},error='';
+try{bodies=await getDecisionBodies(env.d1_db);result=await listPublishedDecisions(env.d1_db,{bodyId,date,q,personId,before:Number(p.get('before')||0)});}catch(e){error=e.status===400?e.message:'Meeting decisions are temporarily unavailable. Please try again.';Astro.response.status=e.status===400?400:503;}
+const next=new URLSearchParams(p);next.set('before',String(result.nextCursor));
+---
+<Layout title="Londonderry meeting decisions"><a href="/local/londonderry-nh">Londonderry officials and candidates</a><header><p class="eyebrow">Local government · Londonderry</p><h1>Meeting decisions</h1><p>Read what the Town Council and School Board decided, inspect the original source, and see individual votes where they have been documented.</p><a class="button" href="/volunteer/meeting-decisions">Record a meeting decision</a></header>
+<form method="get" class="filters"><label>Search decisions<input type="search" name="q" value={q} maxlength="120" placeholder="Topic or agenda item"/></label><label>Governing body<select name="body"><option value="">All bodies</option>{bodies.map(b=><option value={b.id} selected={bodyId===b.id}>{b.name}</option>)}</select></label><label>Meeting date<input type="date" name="date" value={date}/></label>{personId>0&&<input type="hidden" name="person" value={personId}/>}<button>Filter</button><a href="/local/londonderry-nh/decisions">Clear</a></form>
+<h2>Recently recorded decisions</h2>{personId>0&&<p>Showing records with a named vote or attendance entry for the selected person.</p>}
+{error?<p role="alert" class="notice">{error}</p>:result.rows.length?<div class="listing">{result.rows.map(d=><a href={`/local/londonderry-nh/decisions/${d.id}`}><strong>{d.title}</strong><span>{d.bodyName} · {localDateLabel(d.meetingDate)} · {d.agendaItem}</span><span>{decisionOutcomes[d.outcome]}{d.personVote?` · Person’s entry: ${namedVotes[d.personVote]}`:''}</span><small>Source checked {localDateLabel(d.verifiedOn)}</small></a>)}</div>:<p class="empty">{q||bodyId||date||personId?'No published decisions match these filters.':'No meeting decisions have been published yet. Volunteer submissions appear here after review.'}</p>}{result.nextCursor>0&&<p><a href={`?${next}`}>Older records</a></p>}<p class="hint">This is a growing collection, not a complete meeting archive. Missing votes are not inferred from totals or a unanimous result.</p></Layout>

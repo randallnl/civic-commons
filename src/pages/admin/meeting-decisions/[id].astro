@@ -1,0 +1,33 @@
+---
+export const prerender=false;
+import {env} from 'cloudflare:workers';
+import Layout from '../../../components/MeetingDecisionLayout.astro';
+import Record from '../../../components/MeetingDecisionRecord.astro';
+import {currentAdminSession} from '../../../lib/adminAuth';
+import {canReviewLocalChanges,changeStatusLabels,baselineToken} from '../../../lib/localChangeReview.js';
+import {getDecisionSubmission,getDecisionTarget,getDecisionBodies,getDecisionPeople} from '../../../lib/meetingDecisions.js';
+const session=await currentAdminSession(Astro.request);
+if(!session)return Astro.redirect('/volunteer/sign-in',303);
+Astro.response.headers.set('Cache-Control','no-store');
+let s;try{s=await getDecisionSubmission(env.d1_db,session,Number(Astro.params.id));}catch(e){return new Response(e.status===403?'Access denied':'Submission not found',{status:e.status||404});}
+const own=s.submitted_by===session.email.toLowerCase(),reviewer=canReviewLocalChanges(session)&&!own;
+const bodies=await getDecisionBodies(env.d1_db),people=(await Promise.all(bodies.map(b=>getDecisionPeople(env.d1_db,b.id)))).flat();
+let stale=false,current=null;
+if(s.decision_id&&['pending','needs_changes'].includes(s.status)){try{current=await getDecisionTarget(env.d1_db,s.decision_id);stale=current.baselineToken!==await baselineToken(s.base);}catch{stale=true;}}
+---
+<Layout title="Review meeting decision" privatePage><nav class="actions"><a href="/volunteer/meeting-decisions#my-submissions">My submissions</a>{canReviewLocalChanges(session)&&<a href="/volunteer/meeting-reviews">Review queue</a>}</nav>
+<header><p class="eyebrow">{changeStatusLabels[s.status]}</p><h1>{s.proposed.title}</h1><p>Submitted {s.created_at.slice(0,10)}{reviewer?` by ${s.submitted_by}`:''}</p>{(s.published_decision_id||s.decision_id)&&<a href={`/local/londonderry-nh/decisions/${s.published_decision_id||s.decision_id}`}>View published decision</a>}</header>
+<section class="panel"><h2>Note for the reviewer</h2><p class="note">{s.submitter_note}</p></section>
+{stale&&<aside class="notice" role="alert"><strong>The published decision changed after this submission.</strong><p>Request a revision so the volunteer can check their entry against the latest record. Approval is blocked.</p></aside>}
+{s.decision_id&&<details class="panel"><summary>Before this submission</summary><Record decision={s.base} people={people} bodies={bodies}/></details>}
+{stale&&current&&<details class="panel"><summary>Published now</summary><Record decision={current.snapshot} people={people} bodies={bodies}/></details>}
+<section class="panel"><h2>Proposed record</h2><Record decision={s.proposed} people={people} bodies={bodies}/></section>
+{s.reviewed_at&&<section class="panel"><h2>Reviewer feedback</h2><p>{changeStatusLabels[s.status]} · {s.reviewed_at.slice(0,10)}</p><p class="note">{s.review_note||'No additional notes.'}</p></section>}
+{s.parent_id&&<p><a href={`/volunteer/meeting-submissions/${s.parent_id}`}>Earlier submission and feedback</a></p>}{s.revision_id&&<p><a href={`/volunteer/meeting-submissions/${s.revision_id}`}>Open revised submission</a></p>}
+{own&&s.status==='needs_changes'&&!s.revision_id&&<a class="button" href={`/volunteer/meeting-decisions?revision=${s.id}`}>Revise and resubmit</a>}
+{s.status==='pending'&&(own||reviewer)&&<section class="panel"><h2>{reviewer?'Review decision':'Waiting for review'}</h2><p>{reviewer?'Open the source above. Check the meeting, motion, result, and every named vote before approving.':'Your entry stays private until another administrator approves it. You can withdraw it if it is no longer needed.'}</p><form id="decision-form" data-id={s.id}>{reviewer&&<label class="review-check"><span><input type="checkbox" id="source-checked"/> I checked the proposed record against its source.</span></label>}<label>{reviewer?'Feedback for the volunteer':'Optional withdrawal note'}<textarea name="note" rows="3" maxlength="2000"></textarea></label><div class="actions">{reviewer?<><button name="decision" value="approved" disabled={stale}>Approve and publish</button><button name="decision" value="needs_changes" class="secondary">Request changes</button><button name="decision" value="rejected" class="secondary">Reject</button></>:<button name="decision" value="withdrawn" class="secondary">Withdraw submission</button>}</div><p id="decision-status" role="status" aria-live="polite"></p></form></section>}
+</Layout>
+<script is:inline>
+(()=>{const form=document.getElementById('decision-form');if(!form)return;form.addEventListener('submit',async e=>{e.preventDefault();const decision=e.submitter.value,note=form.elements.note.value,status=document.getElementById('decision-status'),checked=document.getElementById('source-checked');if(decision==='approved'&&!checked.checked){status.textContent='Check the source and tick the confirmation before publishing.';checked.focus();return;}if(['rejected','needs_changes'].includes(decision)&&note.trim().length<5){status.textContent='Add a short explanation for the volunteer.';form.elements.note.focus();return;}const buttons=[...form.querySelectorAll('button')],states=buttons.map(b=>b.disabled);buttons.forEach(b=>b.disabled=true);status.textContent=decision==='approved'?'Publishing…':'Saving review…';try{const r=await fetch('/api/admin/meeting-decisions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'review',id:Number(form.dataset.id),decision,note})});if(r.redirected)throw new Error('Your session expired. Sign in again.');const result=await r.json();if(!r.ok)throw new Error(result.error);location.reload();}catch(err){status.textContent=err.message;buttons.forEach((b,i)=>b.disabled=states[i]);}});})();
+</script>
+<style>.review-check input{width:auto;min-height:20px;margin-right:10px}</style>

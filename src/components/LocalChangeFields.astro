@@ -1,0 +1,27 @@
+---
+const {kind,values:v,offices=[],contests=[],elections=[],today}=Astro.props;
+---
+{kind==='profile'?<>
+ <label>Public name<input name="displayName" value={v.displayName} required maxlength="160" /></label>
+ <div class="two"><label>First name<input name="firstName" value={v.firstName} maxlength="100" /></label><label>Last name<input name="lastName" value={v.lastName} maxlength="100" /></label></div>
+ <label>Biography<textarea name="bio" rows="4" maxlength="5000">{v.bio}</textarea></label><label>Biography source<input type="url" name="bioSourceUrl" value={v.bioSourceUrl} placeholder="https://…" /></label>
+ <div class="two"><label>Public email<input type="email" name="email" value={v.email} /></label><label>Public phone<input name="phone" value={v.phone} maxlength="100" /></label><label>Website or official contact page<input type="url" name="websiteUrl" value={v.websiteUrl} /></label><label>Photo URL<input type="url" name="photoUrl" value={v.photoUrl} /></label></div>
+</>:kind==='office-role'?<>
+ <label>Office<select name="officeId" required>{offices.map(o=><option value={o.id} selected={v.officeId===o.id}>{o.title}</option>)}</select></label>
+ <div class="two"><label>Status<select name="status"><option value="current" selected={v.status==='current'}>Current official</option><option value="upcoming" selected={v.status==='upcoming'}>Incoming official</option><option value="former" selected={v.status==='former'}>Former official</option></select></label>
+ <label>How they entered office<select name="entryMethod"><option value="elected" selected={v.entryMethod==='elected'}>Elected</option><option value="appointed" selected={v.entryMethod==='appointed'}>Appointed</option></select></label>
+ <label>Term<select name="termKind"><option value="full" selected={v.termKind==='full'}>Full term</option><option value="unexpired" selected={v.termKind==='unexpired'}>Unexpired term</option></select></label><label>Seat label, if officially named<input name="seatLabel" value={v.seatLabel} /></label></div>
+ <details><summary>Term and service dates</summary><p>Keep unknown dates blank. If only the term-ending month is published, use the month field.</p><div class="two">
+ <label>Scheduled term start<input type="date" name="termStart" value={v.termStart} /></label><label>Scheduled term end<input type="date" name="termEnd" value={v.termEnd} /></label><label>Term-ending month<input type="month" name="termEndMonth" value={v.termEndMonth} /></label><label>Actual service began<input type="date" name="serviceStart" value={v.serviceStart} /></label><label>Actual service ended<input type="date" name="serviceEnd" value={v.serviceEnd} /></label></div></details>
+</>:<>
+ <label>Election contest<select name="contestId" required><option value="">Choose a contest</option>{contests.map(c=><option value={c.id} selected={v.contestId===c.id}>{elections.find(e=>e.id===c.electionId)?.electionDate} · {c.name} · {c.seatsAvailable} seats</option>)}</select></label>
+ <p>Missing an election contest? Ask an administrator to add it before submitting the candidacy.</p>
+ <label>Status<select name="status">{[['announced','Announced'],['filed','Filed'],['withdrawn','Withdrawn'],['disqualified','Disqualified'],['elected','Elected'],['not_elected','Not elected']].map(([key,label])=><option value={key} selected={v.status===key}>{label}</option>)}</select></label>
+ <label>Votes received (leave blank if unknown)<input name="votesReceived" type="number" min="0" step="1" value={v.votesReceived} /></label>
+</>}
+<label>Source for this information<input type="url" name="sourceUrl" value={v.sourceUrl} required placeholder="https://official-source…" maxlength="2048" /></label>
+{kind!=='profile'&&<label>Source detail (page number or useful context)<textarea name="sourceNote" rows="2" maxlength="2000">{v.sourceNote}</textarea></label>}
+<label>Date you checked the source<input type="date" name="verifiedOn" value={v.verifiedOn||today} max={today} required /></label>
+<style>
+ label{display:grid;gap:8px;font-weight:750}input,textarea,select{box-sizing:border-box;width:100%;min-width:0;border:1px solid #aab6bf;padding:12px;border-radius:8px;font:inherit;background:white}.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}summary{font-weight:750;cursor:pointer}details{padding:16px;border:1px solid #ccd5dc;border-radius:8px}p{line-height:1.6;color:#53616c}@media(max-width:650px){.two{grid-template-columns:1fr}}
+</style>

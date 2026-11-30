@@ -1,0 +1,499 @@
+# Local government: Phases 1 and 2
+
+Local government uses the existing `d1_people.id` identity. A person can have
+state legislative roles, state candidacies, local office roles, and local
+candidacies simultaneously. Adding a local role neither creates a person nor
+changes state identifiers, state election flags, or the person's profile slug.
+
+Phase 1 supplies the schema, validated persistence service, and authenticated
+administrative API. Phase 2 adds the public directory, canonical local profiles,
+search integration, and person-first administrative intake. Volunteer revision
+review and meeting decisions remain later phases.
+
+## Migration and seed
+
+Production release: migration 0048 was applied to `nhdb` on November 30, 2026,
+and Phase 1 was deployed as Worker version
+`1c6c6a32-da61-471e-aa92-e201b0126c99` on both production domains. The eight local
+tables and institutional seed records were verified; existing people and state
+role counts were unchanged. See
+`output/deployments/local-government-phase1-2026-11-30.json` for the release
+receipt and live checks. Do not reapply the migration to that database.
+
+Apply `migrations/0048_local_government_roles.sql` once through the project's D1
+deployment workflow for any other database before using the new API. It depends on the existing
+canonical people and state role tables from migration 0003. The migration is
+additive; it does not rebuild or rewrite those tables. It is not a repeatable
+seed script. Do not reapply it after it has succeeded.
+
+The migration seeds these institutions, with their official website sources:
+
+- Community: `londonderry-nh` (Londonderry, Rockingham County, NH).
+- Governing body: `town-council`, municipal jurisdiction.
+- Governing body: `school-board`, school-district jurisdiction.
+- Offices: Town Councilor and School Board Member.
+
+Migration 0048 seeds institutions only. Migration 0050 adds the verified pilot
+people and roles described below. Look up existing canonical people before
+creating any new people during intake.
+Never match a person solely by name or use a state legislator ID in place of
+the canonical `d1_people.id`.
+
+## Records
+
+| Table | Purpose |
+| --- | --- |
+| `local_communities` | Community identity and source |
+| `local_governing_bodies` | Council, board, or other governing body within a community |
+| `local_offices` | Position held or sought; independent of the person |
+| `local_elections` | A dated election for a governing body |
+| `local_election_contests` | Office, available seats, and full or unexpired term being contested |
+| `d1_person_local_office_roles` | Person's office, actual service, term, status, entry method, and source |
+| `d1_person_local_candidate_roles` | Person's candidacy in a specific contest, status, votes, and source |
+| `local_office_vacancies` | Sourced periods of vacancy for an office, without placeholder people |
+
+Town and school elections remain distinct records even when they occur on the
+same day. A contest must reference an election and office belonging to the same
+governing body; composite foreign keys enforce this in imports as well as API
+writes. Full-term and unexpired-term contests for one office have distinct slugs
+within the same election. `seatsAvailable` can exceed one.
+
+An office role records:
+
+- `status`: `upcoming`, `current`, or `former`.
+- `entryMethod`: `elected` or `appointed`. An elected office can temporarily
+  have an appointed occupant.
+- `termKind`: `full` or `unexpired`.
+- `termStart` and `termEnd`: scheduled term dates, nullable when not established.
+- `serviceStart` and `serviceEnd`: actual service dates. Former service requires
+  an end date; current and upcoming service have no actual end date yet.
+- Optional `seatLabel`: use only when the source identifies a seat; do not invent
+  numbered seats for an at-large contest.
+
+Dates use `YYYY-MM-DD`. Do not invent exact dates from a year-only source. A
+scheduled term end is distinct from an early resignation or a holdover's actual
+service end. Status is explicitly recorded from sources, not automatically
+changed by a clock. Keeping statuses current belongs to the maintenance workflow.
+
+Candidacy statuses are `announced`, `filed`, `withdrawn`, `disqualified`,
+`elected`, and `not_elected`. Winning does not automatically start an office role.
+`votesReceived: null` means unknown; zero is a recorded zero. No state filer ID
+is needed. One person has at most one candidacy per contest, and can retain
+candidacies across multiple elections.
+
+Vacancies have a positive `positionsVacant` count, a start date, and an optional
+end date. Missing roster information does not establish a vacancy. Recording an
+appointment and closing a vacancy are explicit, separate administrative updates
+in Phase 1; no automatic connection is inferred.
+
+Every record requires an HTTP(S) `sourceUrl`; `sourceNote` can identify a page,
+timestamp, or explain the evidence. Database constraints protect relationships,
+date ordering, statuses, duplicate roles, and positive seat counts. The API also
+validates source URLs, text lengths, and exact calendar dates.
+
+## Administrative API
+
+`/api/admin/local-government` uses the existing authenticated source-data
+permission (`super_admin`) and the existing administrative audit middleware.
+This is an infrastructure API; it does not grant volunteers publication rights.
+Responses are not cached. All writes require JSON and reject cross-origin browser
+requests. Request bodies are limited to 16 KB.
+
+### Read
+
+- `GET ?entityType=community`
+- `GET ?entityType=governing-body&community=londonderry-nh`
+- `GET ?entityType=office&community=londonderry-nh`
+- `GET ?entityType=contest&community=londonderry-nh&limit=100&offset=0`
+- `GET ?personId=123` returns that existing person's canonical ID and slug, plus
+  `stateElectedRoles`, `stateCandidateRoles`, `localOfficeRoles`, and
+  `localCandidateRoles`. Local roles include community, body, and office context.
+
+List requests support all record types below, default to Londonderry, and accept
+limits of 1–200 and nonnegative offsets. A person lookup includes historical as
+well as current roles; consumers must choose which statuses to present.
+
+### Create or update
+
+`POST` accepts a flat JSON object with `entityType` and the record fields.
+Omit `id` to create; include it to replace a record's editable fields. Unknown
+fields are rejected, including the read-only `createdAt` and `updatedAt` fields
+returned by reads. Updates require the full record, not a partial patch; omitted
+optional fields reset to null. Creates return 201; updates return 200; duplicate
+records return 409; missing update targets return 404.
+
+Supported types: `community`, `governing-body`, `office`, `election`, `contest`,
+`office-role`, `candidate-role`, and `vacancy`. See
+`src/lib/localGovernmentValidation.js` for the complete input schemas.
+
+Illustrative office assignment (IDs and dates must be replaced with verified
+records; this is not an actual Londonderry officeholder):
+
+```json
+{
+  "entityType": "office-role",
+  "personId": 123,
+  "officeId": 1,
+  "status": "current",
+  "entryMethod": "appointed",
+  "termKind": "unexpired",
+  "termStart": "2026-03-16",
+  "termEnd": "2029-03-15",
+  "serviceStart": "2026-06-01",
+  "sourceUrl": "https://example.org/appointment-minutes",
+  "sourceNote": "Appointment decision, page 4"
+}
+```
+
+The same person's candidacy, after creating its election and contest:
+
+```json
+{
+  "entityType": "candidate-role",
+  "personId": 123,
+  "contestId": 7,
+  "status": "filed",
+  "sourceUrl": "https://example.org/candidate-filings"
+}
+```
+
+There is no destructive delete API. End service, withdraw candidacies, and close
+vacancies while preserving history. Later volunteer work will add revision
+review and optimistic concurrency; this administrative API currently uses full
+replacement updates.
+
+## Identity consolidation and verification
+
+The existing state candidate-to-legislator identity merge now transfers local
+roles in the same transaction as its state role and article-link changes. If
+both identities contain the same local candidacy or conflicting office roles,
+the merge fails and rolls back rather than discarding either source. Reconcile
+those conflicting records before retrying. State merges still work before the
+local migration is installed.
+
+`tests/localGovernment.test.js` runs the migration against SQLite with foreign
+keys enabled and exercises the real service and HTTP handlers. It covers shared
+identity, state-data preservation, local-only candidacies, simultaneous roles,
+multiple-seat contests, appointments, partial terms, vacancies, invalid input,
+cross-body contests, permissions, and transactional merge rollback.
+
+Run the repository checks with `npm test` and `npm run build`.
+
+
+## Phase 2: directory and intake
+
+Public directory: `/local/londonderry-nh`. It groups the Town Council and School
+Board, with filters for name/office, governing body, current/incoming officials,
+upcoming candidates, and history. Past elections never appear as upcoming
+candidacies even when their result has not yet been entered. Withdrawn and
+disqualified candidacies remain in history. Source links and the date a role was
+verified accompany every seeded role. Verification dates are explicit editorial
+metadata and do not refresh when a resident visits the page.
+
+Local profiles use the same `/people/{slug}` URLs as state profiles. Local-only
+profiles display biographies, public contacts, offices, and candidacies. Shared
+profiles retain their existing state presentation and add local role sections.
+Site search merges local and state results by canonical slug; directory links
+are also available from Explore, Communities, and Legislators.
+
+### Initial coverage and identity review
+
+Official rosters and the March 10, 2026 official election results supply:
+
+- Five current Town Council members and five current School Board members.
+- Four Town Council candidacies and three School Board candidacies from 2026,
+  including recorded vote totals and two seats in each contest.
+- Thirteen people total: nine new profiles and four existing profiles reused
+  (Ron Dunn, Kristine Perez, Ted Combes, Shawn Faber).
+
+The identity review checked production names, aliases, and available state
+records against the Londonderry sources. Existing profiles' biographies, contact
+information, identifiers, and slugs are preserved by the seed. Initial biographies
+for new people are brief descriptions supported by the official sources. No
+upcoming candidates have been verified for this release. Unknown service starts
+are null; term-ending months are stored as `YYYY-MM` without inventing a day.
+
+Evidence is recorded in `output/research/londonderry-phase2-sources.json`.
+`scripts/build_londonderry_directory_seed.mjs` generates the reviewed seed and
+contains the four canonical identity mappings. Seed assertions reject conflicting
+names/IDs instead of silently attaching a role to an unexpected profile.
+
+### Maintaining the directory
+
+Sign in as an administrator and open `/admin/local-government`.
+
+1. Search the person's full name across all canonical profiles. Select an
+   existing match whenever it is the same person.
+2. If no suitable person exists, choose Create a new person. The server checks
+   again before insertion. Possible matches require an explanation of why the
+   new record represents a different individual.
+3. Save sourced profile information and its verification date. A biography also
+   requires its own supporting source. Existing profile fields are prefilled.
+4. Assign an officeholder or candidate role. Each has its own status, source,
+   and verification date. A candidate requires an election contest; the
+   expandable election/contest forms create missing contests, including
+   multi-seat and unexpired-term contests.
+5. Use the existing role buttons to update a record, or Start a new role to add
+   another. Current officeholding and candidacy can coexist.
+
+Writes retain existing `super_admin` source-data permissions and audit logging.
+This release does not widen volunteer publishing access. Residents and volunteers
+can use the existing Suggest an update flow; a dedicated submission/review
+workflow remains a later phase. Updates currently replace editable fields, so
+concurrent editing should be coordinated until revision review is added.
+
+The API adds `GET ?peopleQuery=Full%20Name` and `POST` with `entityType: person`.
+Person writes use `personId` for updates (not a role ID), require `sourceUrl` and
+`verifiedOn`, and preserve IDs, canonical slugs, and state roles. Creation also
+requires `searchedName`, with `distinctPersonReason` when matches exist.
+
+### Phase 2 migrations and release
+
+Apply `0049_local_directory_metadata.sql` once after 0048. It adds profile/role
+verification metadata and rebuilds office roles to allow unknown service starts
+and month-only term ends, preserving all existing IDs, sources, and dates.
+Then apply `0050_londonderry_directory_seed.sql`. The seed is repeatable but does
+not overwrite subsequently maintained records. Do not rerun 0049 after success.
+Use the existing individual-file D1 deployment workflow; do not replay earlier
+migrations through the shared migration ledger.
+
+`tests/localDirectory.test.js` covers identity reuse, repeatable seeding,
+preservation during migration, partial dates, upcoming/history classification,
+combined search, duplicate prevention, sourced profile edits, and stable
+verification dates. The release receipt records production migration, deployment,
+and live smoke-check results.
+
+Production release: migrations 0049 and 0050 were applied on November 30, 2026.
+Worker version `b45e01ff-ea5a-4bed-abb3-c580681629c5` serves both production
+domains. All 102 tests, the production build, and 23 live checks passed. See
+`output/deployments/local-government-phase2-2026-11-30.json` for the receipt.
+
+## Volunteer submissions and review
+
+Migration `0051_local_change_review.sql` adds private proposals and review history.
+The volunteer workspace is `/volunteer/local-government`; administrators review
+at `/admin/local-changes`. Both links are available from the admin navigation,
+and local public profiles and the directory link to the submission workspace.
+
+### Volunteer flow
+
+1. Sign in using an approved volunteer account and search for the existing person.
+   Search includes canonical state profiles, so local updates reuse their identity.
+2. Choose Profile information, an existing office/candidacy, or Add a role.
+   Published fields are prefilled. Unknown dates can stay blank; month-only term
+   ends are supported. New candidacies use existing election contests.
+3. Add the supporting source, date checked, and a brief explanation. Choose
+   Review your changes to see the differences, then Submit for review.
+4. Use My submissions to track the result. A returned submission shows feedback
+   and a Revise and resubmit link. The revision retains the proposal, loads the
+   latest published baseline, and links to the original submission. Pending
+   submissions can be withdrawn by their author.
+
+This release proposes changes to existing people and adds/updates local roles.
+Administrators still create missing people, governing bodies, elections, and
+contests using the Phase 2 intake page. There is no automatic email notification;
+status and feedback are available in the workspace.
+
+### Reviewer flow and permissions
+
+Existing `volunteer`, `profile_reviewer`, and `super_admin` accounts can submit.
+Only `super_admin` can see the full queue, approve, request changes, or reject.
+Authors can see only their own submissions and cannot approve themselves.
+Request changes and Reject require a short explanation. Disabled, rejected, or
+pending reviewer accounts cannot continue using an old signed-in session.
+
+The review page shows the proposed fields beside their original values, source
+links, and the volunteer's explanation. Approve and publish updates the canonical
+person or role and records the reviewer in the same transaction. Sources and
+verification dates become public only with the approved edit. Existing state
+roles, profile IDs, and canonical URLs are preserved. Shared local/state profiles
+read reviewed canonical profile fields directly so cached source values cannot
+resurface a deliberately removed contact or biography.
+
+Legacy direct profile edits, photo assignments, and legacy profile-update
+approvals also require an administrator when targeting a person with local
+roles. Other state-only profile workflows retain their existing permissions.
+The local administrative source-data API remains administrator-only.
+
+### Storage, conflicts, and audit
+
+`local_change_submissions` stores the original field snapshot, complete proposed
+fields, canonical person/role IDs, submitter, source-containing proposal, note,
+status, and optional parent submission. Proposals are immutable. A revision is a
+new linked submission; only one revision may follow each returned submission.
+A request UUID prevents retries from creating duplicate submissions.
+
+`local_change_reviews` stores one terminal decision per submission, reviewer,
+feedback, and timestamp. The service uses a D1 batch with a CHECK-constrained
+assertion before any publication. If the submission was already handled, the
+published baseline changed, or an inserted role violates a duplicate/FK
+constraint, the entire batch rolls back. The pending proposal is retained.
+A second check at publication protects against changes after the initial read.
+Reviewers request a revised submission when information is stale; they cannot
+silently overwrite a more recent edit.
+
+Identity consolidation transfers submission history to the surviving person.
+Moved role proposals require revision before approval. Public directory, search,
+and profile queries read only published tables, never the submission queue.
+The `/api/admin/local-changes` endpoint derives identity from the session, bounds
+JSON requests to 32 KB, rejects cross-origin writes, and uses the existing admin
+audit middleware. Private responses are `no-store`.
+
+`tests/localChangeReview.test.js` exercises real SQLite transactions: publication
+isolation, role creation, state/identity preservation, access/ownership controls,
+self-review prevention, conflict and duplicate rollback, revisions, withdrawal,
+retry handling, legacy publishing protection, and identity-merge conflicts.
+Browser QA uses separate volunteer/administrator sessions in the isolated local
+preview database; no test proposals or test people are inserted in production.
+
+Volunteer workflow production release: migration 0051 was applied November 30,
+2026. Worker version `9d93c935-c348-4c4e-abd4-93aabacb92ee` serves both
+domains. Validation: 114 tests, production build, complete isolated browser
+submission/revision/approval flow, and 31 live checks passed. Receipt:
+`output/deployments/local-government-volunteer-workflow-2026-11-30.json`.
+
+## Meeting decision workflow (0052)
+
+Approved volunteers use `/volunteer/meeting-decisions` to record one decision at
+one meeting. The form asks for the governing body, date, meeting name, agenda
+item/motion, short title, factual description, outcome, and an official source.
+A source type, URL, page/section/timestamp, and source-check date are required.
+Draft minutes are explicitly labeled. Vote method, totals, and named votes are
+optional. Empty totals remain unknown, distinct from zero; unanimous totals never
+create individual votes. Absence, recusal, abstention, and an unrecorded vote are
+separate values. Named votes reference existing canonical people with a local
+office role whose known service dates do not contradict the meeting date.
+
+Volunteers preview their entry before submitting, see statuses under My
+submissions, withdraw pending entries, and revise entries returned with feedback.
+The form checks for published records on the selected meeting date. A unique
+body/date/normalized meeting name/normalized agenda-item key prevents exact
+duplicate publication; separate motions under one agenda item need distinct
+motion numbers. This does not automatically detect differently worded duplicates,
+so reviewers should also inspect existing meeting records.
+
+Administrators review at `/admin/meeting-decisions`. Approval, request changes,
+and rejection use the same roles and feedback pattern as profile submissions.
+Self-approval is blocked. Returned/rejected entries require feedback. Corrections
+retain the original published URL and show the pre-submission record, proposal,
+and current record when it has changed. A version guard rejects stale corrections
+both before and inside the publication transaction. Reviewer identity, timestamp,
+feedback, source-containing proposal, and original snapshot remain in the private
+review history. No email notifications are sent by this workflow.
+
+Public pages are `/local/londonderry-nh/decisions` and
+`/local/londonderry-nh/decisions/:id`, linked from the directory. Search, governing
+body, meeting date, and person filters query published data only. The list is
+ordered by most recently recorded entry, with meeting dates shown separately.
+Named votes link to canonical person profiles; profiles show their latest five
+recorded meeting votes and a link to the full list. A correction goes through the
+same review process. The collection is explicitly a partial archive.
+
+Migration `0052_local_meeting_decisions.sql` adds four tables:
+`local_meeting_decisions`, `local_decision_votes`, `local_decision_submissions`,
+and `local_decision_reviews`. The submission queue is separate from the existing
+person-bound queue, with navigation between both workflows. Published records and
+votes change only inside an approval batch; failed duplicate, stale-version, or
+foreign-key checks roll back the entire review. Request UUIDs make retries
+idempotent. Private HTTP responses are `no-store`, payloads are limited to 32 KB,
+actor identity comes from the session, and writes use existing admin auditing.
+Canonical identity consolidation moves public named votes and increments decision
+versions to invalidate open corrections. A duplicate vote collision aborts the
+merge rather than dropping evidence.
+
+Validation covers source/date/voter validation, private submission visibility,
+review authorization, self-approval, unknown votes, duplicate rollback, stable
+correction IDs, stale updates including a transaction-time race, revisions,
+withdrawal, idempotency, identity merges, and HTTP request protections. Browser
+QA used isolated volunteer and administrator sessions for submit → return →
+revise → approve, with linked named votes and sources verified publicly in the
+local preview. Additional HTTP checks verified correction publication and removal
+of a named vote without exposing private notes. No test decisions were submitted
+to production.
+
+Meeting workflow production release: migration 0052 was applied November 30,
+2026. Worker version `287694b8-8c6b-4d06-9363-844dbbc61b6f`
+serves both domains. Validation: 126 tests, production build, isolated browser
+workflow, 13 local HTTP integration checks, and 51 live checks passed.
+Receipt: `output/deployments/londonderry-meeting-decisions-2026-11-30.json`.
+
+## Phase 3: volunteer maintenance workspace (0053)
+
+`/volunteer/local-government` is the maintenance home. Approved volunteers see
+Available tasks and My work. Administrators also see Needs review and Help
+requests. `/volunteer/sign-in` uses the existing approved-account magic-link
+flow but returns directly to My work; administrator sign-in retains its existing
+return destination. This release does not create accounts, expand publication
+permissions, or send notification emails. Help replies and publication
+confirmations are delivered in the workspace.
+
+Available tasks are generated from Londonderry's existing canonical profiles,
+officeholder roles, and candidacies. A claim reserves a specific person/task/role
+combination. A database unique index prevents competing active claims, and pending
+legacy submissions also reserve their target. Tasks published in the last 30 days
+are omitted from the available pool; explicit corrections remain possible through
+the existing update form. Missing people or election contests still require the
+existing administrative intake. New role intake remains available through the
+workspace's “another correction or add a role” link.
+
+Each claim owns a private saved draft, original published snapshot, reviewer note,
+version, and latest submission link. Save draft accepts incomplete information;
+preview and submission enforce the existing full source/field validation. Saving
+is explicit, with an unsaved-change indicator and a navigation warning. Draft
+versions prevent an older tab from overwriting a newer save. Returning a task to
+the available pool preserves its draft and help history privately; resuming
+requires that nobody else currently owns the target. Claims do not silently
+expire or transfer ownership.
+
+The task page provides the current source links, relevant fields, saved status,
+review feedback, and a private help conversation. Preview public page saves and
+validates the draft, then renders the proposed profile information and local roles
+in an authenticated, no-store frame. It uses the public local profile summary and
+role-card components, including separate upcoming and historical candidacies.
+State legislative sections are outside this local-maintenance preview. Preview
+URLs require the owner or administrator and the exact saved draft version.
+
+Submission and task-state changes are atomic through database triggers. Task
+ownership, version, person/role identity, baseline, and revision parent are checked
+inside insertion. Review transitions update the same task: approval marks it
+Published, requested corrections return it to In progress with feedback,
+withdrawal restores editing, and rejection closes the work attempt. My work shows
+an explicit “Your update is now live” confirmation and a link to the published
+profile. Existing public records remain untouched until approval. If the published
+record changes, the volunteer compares the differences and explicitly updates the
+baseline while retaining their proposed fields.
+
+Help requests allow one unanswered question per task. Only the owner can ask;
+only an administrator can answer. Questions, replies, authors, and timestamps
+remain in the task history and never appear on public pages. Reviewers work at
+workspace URLs; legacy `/admin/local-changes/:id` links continue to function.
+Canonical identity merges transfer tasks and help history and invalidate draft
+versions. Conflicting active claims stop the merge rather than dropping work.
+
+Migration `0053_volunteer_workspace.sql` adds `local_volunteer_tasks` and
+`local_task_help`, nullable task/version references on `local_change_submissions`,
+and transactional task-state guards. The migration does not modify existing
+profiles, roles, submissions, or meeting decisions. API mutations use the existing
+authenticated and audited `/api/admin/local-tasks` backend; volunteers do not need
+the administrative UI. Requests are same-origin checked, limited to 32 KB, and
+private responses are no-store.
+
+Validation: 138 automated tests cover permissions, competing claims, private and
+incomplete drafts, version conflicts, release/resume, atomic submission and review,
+legacy claim bypass attempts, source validation, stale baseline comparison, help
+ownership/replies, identity consolidation, and HTTP protections. Browser QA used
+isolated volunteer and administrator accounts for claim → save → leave/resume →
+help/reply → preview → submit → request corrections → revise → publish, ending at
+the volunteer's publication confirmation. Nineteen additional local HTTP checks
+covered private-route access, office/candidacy previews, unchanged public records,
+release/resume, and both successful sign-in return destinations. No test tasks,
+drafts, or help messages were created in production. Actual volunteer usability
+feedback remains a pilot follow-up rather than an automated-test claim.
+
+Production release on November 30, 2026: migration 0053 applied successfully;
+Worker version `a7c34c5e-cd79-4a62-ac44-f816110f60ef` deployed to both domains.
+All 51 live checks passed, including the existing directory, canonical profiles,
+search, private workspace routes, and sign-in destinations. Production profile
+and role counts are unchanged, no test tasks were created, and the three existing
+meeting decisions remain pending review. Release metadata and check results are
+in `output/deployments/volunteer-maintenance-workspace-2026-11-30.json`.

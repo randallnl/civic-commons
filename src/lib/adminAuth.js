@@ -46,7 +46,10 @@ export async function currentAdminSession(request) {
     .bind(tokenHash)
     .first();
 
-  return session ? withAdminRole(session) : null;
+  if (!session) return null;
+  const reviewer = await getVolunteerReviewerByEmail(session.email, db);
+  if (reviewer && reviewer.status !== 'approved') return null;
+  return withAdminRole(session);
 }
 
 export async function createMagicLink(email, request) {

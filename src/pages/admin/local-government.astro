@@ -1,0 +1,150 @@
+---
+export const prerender = false;
+import { env } from "cloudflare:workers";
+import TopNav from "../../components/TopNav.astro";
+import SiteFooter from "../../components/SiteFooter.astro";
+import { requireAdmin, canUseSourceDataTools } from "../../lib/adminAuth";
+import { getLocalGovernmentRecords } from "../../lib/localGovernment.js";
+import { camelRow, localToday } from "../../lib/localDirectory.js";
+const auth = await requireAdmin(Astro.request);
+if (!auth.ok) return Astro.redirect("/admin", 303);
+if (!canUseSourceDataTools(auth.session)) return new Response("Local directory editing is limited to administrators.", { status: 403 });
+const [bodies, offices, elections, contests] = await Promise.all(["governing-body", "office", "election", "contest"].map(type => getLocalGovernmentRecords(env.d1_db, type)));
+const personId = Number(Astro.url.searchParams.get("personId"));
+const selected = personId ? await env.d1_db.prepare(`SELECT id, display_name, firstname, lastname, slug, profile_bio, profile_bio_source_url,
+  profile_verified_on, profile_source_url, email, phone, website_url, photo_url FROM d1_people WHERE id = ?`).bind(personId).first() : null;
+const today = localToday();
+---
+<html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>Manage local profiles | NH Deserves Better</title><meta name="robots" content="noindex" /></head><body><TopNav />
+<main class="page local-admin"><a href="/admin">Admin overview</a><header><p class="eyebrow">Londonderry directory</p><h1>People and local roles</h1><p>Find the person first. Then add or update their office or candidacy.</p><a href="/local/londonderry-nh">View public directory</a></header>
+<p id="local-status" role="status" aria-live="polite"></p>
+<section class="panel"><h2>Find a person</h2><p>Search all profiles, including state officials and candidates, before creating someone new.</p>
+  <form id="person-search"><label>Full name<input name="q" type="search" minlength="2" maxlength="160" required placeholder="For example, Ron Dunn" /></label><button>Search existing profiles</button></form>
+  <div id="person-matches" aria-live="polite"></div><button id="new-person" type="button" hidden>Create a new person after checking these results</button>
+</section>
+<section id="selected-person" class="panel" hidden><h2 id="selected-name">Selected person</h2><p id="identity-note"></p><a id="profile-link" hidden>View public profile</a>
+<details id="profile-details"><summary>Edit profile information</summary>
+<form id="person-form">
+  <input name="personId" type="hidden" /><input name="searchedName" type="hidden" />
+  <label>Name shown publicly<input name="displayName" required maxlength="160" /></label>
+  <div class="field-grid"><label>First name<input name="firstName" maxlength="100" /></label><label>Last name<input name="lastName" maxlength="100" /></label></div>
+  <label>Biography<textarea name="bio" rows="4" maxlength="5000"></textarea></label><label>Biography source<input name="bioSourceUrl" type="url" placeholder="https://…" /></label>
+  <div class="field-grid"><label>Public email<input name="email" type="email" /></label><label>Public phone<input name="phone" /></label><label>Website or official contact page<input name="websiteUrl" type="url" /></label><label>Photo URL<input name="photoUrl" type="url" /></label></div>
+  <label>Source for this profile information<input name="sourceUrl" type="url" required /></label><label>Last verified<input name="verifiedOn" type="date" required max={today} value={today} /></label>
+  <label id="distinct-person" hidden>Why is this a different person from the search results?<textarea name="distinctPersonReason" minlength="15" maxlength="1000" rows="3"></textarea></label>
+  <button type="submit">Save profile</button>
+</form></details></section>
+<section id="roles-panel" class="panel" hidden><h2>Assign or update a role</h2><div id="existing-roles"></div>
+  <form id="role-form"><input name="id" type="hidden" /><label>Role type<select name="entityType"><option value="office-role">Officeholder</option><option value="candidate-role">Candidate</option></select></label>
+  <fieldset id="office-fields"><legend>Office and service</legend>
+    <label>Office<select name="officeId" required>{offices.map(o => <option value={o.id}>{o.title}</option>)}</select></label>
+    <div class="field-grid"><label>Status<select name="officeStatus"><option value="current">Current official</option><option value="upcoming">Incoming official</option><option value="former">Former official</option></select></label><label>How they entered office<select name="entryMethod"><option value="elected">Elected</option><option value="appointed">Appointed</option></select></label><label>Term<select name="termKind"><option value="full">Full term</option><option value="unexpired">Unexpired term</option></select></label><label>Seat label, if officially named<input name="seatLabel" /></label></div>
+    <p class="help">Leave dates blank when the source does not establish them. Use the month field when only the term-ending month is known.</p>
+    <div class="field-grid"><label>Scheduled term start<input name="termStart" type="date" /></label><label>Scheduled term end (exact date)<input name="termEnd" type="date" /></label><label>Term-ending month<input name="termEndMonth" type="month" /></label><label>Actual service began<input name="serviceStart" type="date" /></label><label>Actual service ended<input name="serviceEnd" type="date" /></label></div>
+  </fieldset>
+  <fieldset id="candidate-fields" disabled hidden><legend>Election and candidacy</legend>
+    <label>Election contest<select name="contestId" required><option value="">Choose a contest</option>{contests.map(c => <option value={c.id}>{elections.find(e => e.id === c.electionId)?.electionDate} · {c.name}</option>)}</select></label>
+    <label>Status<select name="candidateStatus"><option value="announced">Announced</option><option value="filed">Filed</option><option value="withdrawn">Withdrawn</option><option value="disqualified">Disqualified</option><option value="elected">Elected</option><option value="not_elected">Not elected</option></select></label>
+    <label>Votes received (leave blank if unknown)<input name="votesReceived" type="number" min="0" step="1" /></label>
+  </fieldset>
+  <label>Source URL<input name="sourceUrl" type="url" required /></label><label>Source note<textarea name="sourceNote" rows="2" placeholder="Page number, timestamp, or useful context"></textarea></label><label>Role last verified<input name="verifiedOn" type="date" required max={today} value={today} /></label>
+  <div class="actions"><button type="submit">Save role</button><button type="button" id="new-role" class="secondary">Start a new role</button></div>
+  </form>
+</section>
+<details class="panel"><summary>Add an election or contest</summary><p>Create the election first, then add a contest for each office and term length. Town and school bodies have separate elections.</p>
+  <form id="election-form"><h2>New election</h2><label>Governing body<select name="governingBodyId">{bodies.map(b => <option value={b.id}>{b.name}</option>)}</select></label><label>Election name<input name="name" required /></label><label>Election date<input name="electionDate" type="date" required /></label><label>Type<select name="electionType"><option value="regular">Regular</option><option value="special">Special</option><option value="primary">Primary</option><option value="runoff">Runoff</option></select></label><label>Official source<input name="sourceUrl" type="url" required /></label><button>Save election</button></form>
+  <form id="contest-form"><h2>New contest</h2><label>Election<select name="electionId" required><option value="">Choose an election</option>{elections.map(e => <option value={e.id}>{e.electionDate} · {e.name}</option>)}</select></label><label>Office<select name="officeId">{offices.map(o => <option value={o.id} data-body={o.governingBodyId}>{o.title}</option>)}</select></label><label>Contest name<input name="name" required placeholder="Town Council — three-year terms" /></label><label>Seats to fill<input name="seatsAvailable" type="number" min="1" step="1" value="1" required /></label><label>Term<select name="termKind"><option value="full">Full term</option><option value="unexpired">Unexpired term</option></select></label><label>Official source<input name="sourceUrl" type="url" required /></label><button>Save contest</button></form>
+</details>
+<script id="local-admin-data" type="application/json" set:html={JSON.stringify({ offices, elections, contests, selected: selected ? camelRow(selected) : null, today }).replace(/</g, "\\u003c")} />
+</main><SiteFooter /></body></html>
+<script is:inline>
+(() => {
+ const data = JSON.parse(document.getElementById('local-admin-data').textContent);
+ const $ = id => document.getElementById(id);
+ const personForm = $('person-form'), roleForm = $('role-form');
+ let selectedId = null, searchedName = '', matches = [], roleRecords = [];
+ const value = (form, name) => form.elements.namedItem(name).value.trim();
+ const put = (form, name, v) => { form.elements.namedItem(name).value = v ?? ''; };
+ const status = (message, bad = false) => { $('local-status').textContent = message; $('local-status').classList.toggle('error', bad); };
+ async function request(payload) {
+   const response = await fetch('/api/admin/local-government', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+   if (response.redirected) throw new Error('Your session expired. Sign in again before saving.');
+   const result = await response.json();
+   if (!response.ok) throw new Error(result.error || 'Unable to save. Your entries are still here.');
+   return result.record;
+ }
+ async function submit(form, action) {
+   const button = form.querySelector('button[type=submit],button:not([type])');
+   button.disabled = true; status('Saving…');
+   try { await action(); } catch (error) { status(error.message, true); }
+   finally { button.disabled = false; }
+ }
+ async function refreshRoles() {
+   const response = await fetch('/api/admin/local-government?personId=' + selectedId);
+   if (response.redirected || !response.ok) throw new Error('Unable to load roles. Check your admin session.');
+   const result = await response.json();
+   roleRecords = [...result.localOfficeRoles.map(r => ({...r,entityType:'office-role'})), ...result.localCandidateRoles.map(r => ({...r,entityType:'candidate-role'}))];
+   $('existing-roles').replaceChildren();
+   for (const r of roleRecords) { const button = document.createElement('button'); button.type='button';button.className='secondary';button.textContent='Edit '+r.officeTitle+' · '+r.status+(r.electionDate?' · '+r.electionDate:'');button.onclick=()=>editRole(r);$('existing-roles').append(button); }
+ }
+ function toggleRole() { const candidate = value(roleForm,'entityType')==='candidate-role'; $('office-fields').disabled=candidate;$('office-fields').hidden=candidate;$('candidate-fields').disabled=!candidate;$('candidate-fields').hidden=!candidate; }
+ function editRole(r) {
+   roleForm.reset();put(roleForm,'id',r.id);put(roleForm,'entityType',r.entityType);toggleRole();
+   for (const k of ['officeId','entryMethod','termKind','seatLabel','termStart','termEnd','termEndMonth','serviceStart','serviceEnd','contestId','votesReceived','sourceUrl','sourceNote','verifiedOn']) if (k in r) put(roleForm,k,r[k]);
+   put(roleForm,r.entityType==='office-role'?'officeStatus':'candidateStatus',r.status);
+   $('roles-panel').scrollIntoView({behavior:'smooth',block:'start'});
+ }
+ async function choosePerson(p, isNew=false) {
+   selectedId = isNew ? null : p.id; personForm.reset();roleForm.reset();toggleRole();
+   $('selected-person').hidden=false;$('roles-panel').hidden=isNew;$('profile-details').open=isNew;
+   $('selected-name').textContent=isNew?'Create a person':p.displayName;
+   $('identity-note').textContent=isNew?'This creates one profile. You can assign an office or candidacy after saving.':'Using the existing profile. Local and state roles stay connected to this person.';
+   $('profile-link').hidden=isNew; if(!isNew) $('profile-link').href='/people/'+p.slug;
+   const mapping={displayName:'displayName',firstName:'firstname',lastName:'lastname',bio:'profileBio',bioSourceUrl:'profileBioSourceUrl',email:'email',phone:'phone',websiteUrl:'websiteUrl',photoUrl:'photoUrl',sourceUrl:'profileSourceUrl',verifiedOn:'profileVerifiedOn'};
+   for(const [field,key] of Object.entries(mapping)) put(personForm,field,p[key] || (field==='verifiedOn'?data.today:''));
+   put(personForm,'personId',selectedId);put(personForm,'searchedName',searchedName);
+   $('distinct-person').hidden=!isNew||!matches.length;personForm.elements.distinctPersonReason.required=isNew&&matches.length>0;
+   if(!isNew) await refreshRoles();
+ }
+ $('person-search').addEventListener('submit', async event => {
+   event.preventDefault();searchedName=value(event.target,'q');status('Checking existing profiles…');
+   try {
+     const response=await fetch('/api/admin/local-government?peopleQuery='+encodeURIComponent(searchedName));
+     if(response.redirected||!response.ok)throw new Error('Unable to search. Check your admin session.');
+     matches=(await response.json()).people;$('person-matches').replaceChildren();
+     for(const p of matches){const button=document.createElement('button');button.type='button';button.className='match';button.textContent=p.displayName+(p.gcPersonid?' · State official profile':p.filerEntityNumber?' · State candidate profile':' · Existing profile');button.onclick=()=>choosePerson(p).catch(e=>status(e.message,true));$('person-matches').append(button);}
+     $('new-person').hidden=false;status(matches.length?'Select an existing person below, or confirm that you need a separate profile.':'No matching profiles found. You can create a new person.');
+   } catch(error){status(error.message,true);}
+ });
+ $('new-person').onclick=()=>choosePerson({displayName:searchedName},true);
+ personForm.addEventListener('submit',event=>{event.preventDefault();submit(personForm,async()=>{
+   const payload=Object.fromEntries(new FormData(personForm));payload.entityType='person';if(selectedId)payload.personId=selectedId;else delete payload.personId;
+   const record=await request(payload);selectedId=record.id;put(personForm,'personId',record.id);$('selected-name').textContent=record.displayName;$('profile-link').href='/people/'+record.slug;$('profile-link').hidden=false;$('roles-panel').hidden=false;$('profile-details').open=false;
+   await refreshRoles();status('Profile saved. Add or update a role below.');
+ });});
+ roleForm.elements.entityType.addEventListener('change',()=>{put(roleForm,'id','');toggleRole();});
+ $('new-role').onclick=()=>{roleForm.reset();toggleRole();status('Ready to add a new role for this person.');};
+ roleForm.addEventListener('submit',event=>{event.preventDefault();submit(roleForm,async()=>{
+   const fields=Object.fromEntries(new FormData(roleForm));const payload={entityType:fields.entityType,personId:selectedId,sourceUrl:fields.sourceUrl,sourceNote:fields.sourceNote||null,verifiedOn:fields.verifiedOn};
+   if(fields.id)payload.id=Number(fields.id);
+   if(fields.entityType==='office-role')Object.assign(payload,{officeId:Number(fields.officeId),status:fields.officeStatus,entryMethod:fields.entryMethod,termKind:fields.termKind,...Object.fromEntries(['seatLabel','termStart','termEnd','termEndMonth','serviceStart','serviceEnd'].map(k=>[k,fields[k]||null]))});
+   else Object.assign(payload,{contestId:Number(fields.contestId),status:fields.candidateStatus,votesReceived:fields.votesReceived===''?null:Number(fields.votesReceived)});
+   const saved=await request(payload);put(roleForm,'id',saved.id);await refreshRoles();status('Role saved and available on the public profile and directory.');
+ });});
+ const slug=name=>name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+ $('election-form').addEventListener('submit',event=>{event.preventDefault();submit(event.target,async()=>{
+   const fields=Object.fromEntries(new FormData(event.target));const saved=await request({...fields,entityType:'election',governingBodyId:Number(fields.governingBodyId),slug:slug(fields.name+'-'+fields.electionDate)});data.elections.push(saved);
+   $('contest-form').elements.electionId.add(new Option(saved.electionDate+' · '+saved.name,saved.id));status('Election saved. Add its contest below.');
+ });});
+ $('contest-form').addEventListener('submit',event=>{event.preventDefault();submit(event.target,async()=>{
+   const fields=Object.fromEntries(new FormData(event.target));const election=data.elections.find(e=>e.id===Number(fields.electionId));if(!election)throw new Error('Choose an election.');
+   const saved=await request({...fields,entityType:'contest',electionId:election.id,governingBodyId:election.governingBodyId,officeId:Number(fields.officeId),seatsAvailable:Number(fields.seatsAvailable),slug:slug(fields.name)});
+   roleForm.elements.contestId.add(new Option(election.electionDate+' · '+saved.name,saved.id));status('Contest saved. It is now available when assigning a candidate role.');
+ });});
+ if(data.selected)choosePerson(data.selected).catch(error=>status(error.message,true));
+})();
+</script>
+<style>
+ input,select,textarea,fieldset{box-sizing:border-box}fieldset{min-width:0}
+ .local-admin{max-width:1000px}header{margin:28px 0}h1{font-size:clamp(2rem,5vw,3.5rem);line-height:1.1}h2{font-size:1.6rem}a{color:#24495d}.eyebrow{color:#775623;font-weight:800;text-transform:uppercase;letter-spacing:.08em}.panel{background:white;border:1px solid #ccd5dc;border-radius:16px;padding:26px;margin:24px 0}form{display:grid;gap:18px;margin:20px 0}label{display:grid;gap:8px;font-weight:750;font-size:1rem}.field-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}input,select,textarea{font:inherit;border:1px solid #9daab4;border-radius:8px;padding:12px;min-width:0;width:100%;background:white}button{font:inherit;font-weight:750;padding:13px 20px;background:#24495d;color:white;border:0;border-radius:8px;cursor:pointer;justify-self:start}button:disabled{opacity:.65;cursor:wait}.secondary,.match{background:#edf2f5;color:#24495d;border:1px solid #a8b8c2;margin:6px 8px 6px 0}.match{display:block;width:100%;text-align:left}summary{cursor:pointer;font-weight:800;font-size:1.15rem}.help{font-weight:400;line-height:1.6;color:#52616e}fieldset{border:1px solid #ccd5dc;border-radius:10px;padding:20px;display:grid;gap:16px}legend{font-weight:800;padding:0 8px}[hidden]{display:none!important}#local-status:not(:empty){padding:18px;background:#e8f3ec;border:1px solid #6b9e7a;border-radius:10px;position:sticky;top:0;z-index:3}.error{background:#fff0ef!important;border-color:#b96257!important}.actions{display:flex;flex-wrap:wrap;gap:12px}@media(max-width:650px){.field-grid{grid-template-columns:1fr}.panel{padding:20px}}
+</style>

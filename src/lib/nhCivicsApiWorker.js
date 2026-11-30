@@ -3287,6 +3287,8 @@ function candidateBaseCte({ includeInactive = false } = {}) {
         p.firstname AS candidate_first_name,
         p.lastname AS candidate_last_name,
         p.name_aliases AS name_aliases,
+        p.profile_bio AS profile_bio,
+        p.profile_bio_source_url AS profile_bio_source_url,
         COALESCE(NULLIF(cr.office_type, ''), 'General Court') AS office_type,
         COALESCE(
           NULLIF(cr.office, ''),
@@ -3389,6 +3391,8 @@ function candidateBaseSelectColumns(tableAlias = "c") {
     "candidate_first_name",
     "candidate_last_name",
     "name_aliases",
+    "profile_bio",
+    "profile_bio_source_url",
     "office_type",
     "office",
     "county",
@@ -3469,6 +3473,10 @@ function formatCandidate(candidate) {
     candidateLastName: candidate.candidate_last_name,
     nameAliases: candidate.name_aliases,
     name_aliases: candidate.name_aliases,
+    profileBio: candidate.profile_bio,
+    profile_bio: candidate.profile_bio,
+    profileBioSourceUrl: candidate.profile_bio_source_url,
+    profile_bio_source_url: candidate.profile_bio_source_url,
     name: [candidate.candidate_first_name, candidate.candidate_last_name]
       .filter(Boolean)
       .join(" "),

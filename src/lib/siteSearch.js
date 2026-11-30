@@ -29,7 +29,7 @@ function personRank(person, query) {
   return 3;
 }
 
-export function mergePeopleSearchResults(legislators = [], candidates = [], query = "") {
+export function mergePeopleSearchResults(legislators = [], candidates = [], query = "", localPeople = []) {
   const people = new Map();
 
   for (const person of legislators) {
@@ -53,6 +53,14 @@ export function mergePeopleSearchResults(legislators = [], candidates = [], quer
           candidateOffice: person.candidateOffice,
         }
       : { ...person, isLegislator: false, isCandidate: true });
+  }
+
+  for (const person of localPeople) {
+    if (!person.slug) continue;
+    const key = person.slug.toLowerCase();
+    const existing = people.get(key);
+    people.set(key, existing ? { ...existing, localRoles: person.localRoles, isLocalOfficial: person.isLocalOfficial, isLocalCandidate: person.isLocalCandidate }
+      : { ...person, isLegislator: false, isCandidate: false });
   }
 
   return [...people.values()]

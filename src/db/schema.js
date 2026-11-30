@@ -1,4 +1,8 @@
 import { sql } from "drizzle-orm";
+import { defineLocalGovernmentSchema } from "./localGovernmentSchema.js";
+import { defineMeetingDecisionSchema } from "./meetingDecisionSchema.js";
+import { defineVolunteerWorkspaceSchema } from "./volunteerWorkspaceSchema.js";
+import { defineLocalChangeSchema } from "./localChangeSchema.js";
 import {
   index,
   integer,
@@ -20,6 +24,8 @@ export const people = sqliteTable(
     lastName: text("lastname"),
     middleName: text("middlename"),
     displayName: text("display_name").notNull(),
+    profileVerifiedOn: text("profile_verified_on"),
+    profileSourceUrl: text("profile_source_url"),
     nameAliases: text("name_aliases"),
     slug: text("slug").notNull(),
     party: text("party"),
@@ -61,6 +67,21 @@ export const people = sqliteTable(
     legislatorIdx: index("idx_d1_people_legislator").on(table.isCurrentLegislator, table.gcPersonid),
   }),
 );
+
+export const {
+  localCommunities,
+  localGoverningBodies,
+  localOffices,
+  localElections,
+  localElectionContests,
+  personLocalOfficeRoles,
+  personLocalCandidateRoles,
+  localOfficeVacancies,
+} = defineLocalGovernmentSchema(people);
+export const { localChangeSubmissions, localChangeReviews } = defineLocalChangeSchema(people,()=>localVolunteerTasks);
+export const {localVolunteerTasks,localTaskHelp}=defineVolunteerWorkspaceSchema(people,localChangeSubmissions);
+
+export const { localMeetingDecisions, localDecisionVotes, localDecisionSubmissions, localDecisionReviews } = defineMeetingDecisionSchema(people, localGoverningBodies);
 
 export const personLegislatorRoles = sqliteTable(
   "d1_person_legislator_roles",

@@ -1,0 +1,437 @@
+{
+  "release": "Londonderry reviewed meeting decision workflow",
+  "worker": "civic-commons",
+  "deployed_at": "2026-11-30T17:55:01.96013Z",
+  "deployment_id": "39a8c1a4-98d3-4901-a62e-6fef717a6cf5",
+  "versions": [
+    {
+      "version_id": "287694b8-8c6b-4d06-9363-844dbbc61b6f",
+      "percentage": 100
+    }
+  ],
+  "previous_version_id": "9d93c935-c348-4c4e-abd4-93aabacb92ee",
+  "domains": [
+    "nhdeservesbetter.com",
+    "nhciviccommons.com"
+  ],
+  "public_directory": "https://nhdeservesbetter.com/local/londonderry-nh/decisions",
+  "volunteer_workspace": "https://nhdeservesbetter.com/volunteer/meeting-decisions",
+  "review_queue": "https://nhdeservesbetter.com/admin/meeting-decisions",
+  "migration": {
+    "file": "migrations/0052_local_meeting_decisions.sql",
+    "sha256": "2eba9e26af752be33be3c2e49a16c4e4697043394e1787d5c528f3506cdf035c",
+    "database": "nhdb",
+    "applied": true,
+    "recovery_bookmark_before": "00009145-00000040-00005133-81abfd8f99fb37b15e63ca4160a774e6",
+    "bookmark_after": "00009145-00000046-00005133-8911f31534fbef21dfba8bcc4ca73ece",
+    "tracking": "Applied individually with wrangler d1 execute; migration ledger unchanged."
+  },
+  "database_verification": {
+    "counts": {
+      "people": 1390,
+      "state_offices": 417,
+      "state_candidates": 1267,
+      "local_offices": 10,
+      "local_candidates": 7,
+      "decisions": 0,
+      "named_votes": 0,
+      "submissions": 0,
+      "reviews": 0
+    },
+    "foreign_key_violations": 0,
+    "existing_people_and_roles_unchanged": true
+  },
+  "validation": {
+    "tests_passed": 126,
+    "build": "passed",
+    "diff_check": "passed",
+    "local_http_checks_passed": 13,
+    "live_checks": [
+      {
+        "url": "https://nhdeservesbetter.com/volunteer/meeting-decisions",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/local/londonderry-nh/decisions",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/local/londonderry-nh/decisions?body=1&date=2026-11-16",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/local/londonderry-nh/decisions/1",
+        "status": 404,
+        "expected": 404,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/admin/meeting-decisions",
+        "status": 303,
+        "expected": 303,
+        "location": "/admin",
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/admin/meeting-decisions/1",
+        "status": 303,
+        "expected": 303,
+        "location": "/admin",
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/api/admin/meeting-decisions",
+        "status": 303,
+        "expected": 303,
+        "location": "https://nhdeservesbetter.com/admin",
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/local/londonderry-nh",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/people/ron-dunn-10693",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/people/bob-slater",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhciviccommons.com/volunteer/meeting-decisions",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhciviccommons.com/local/londonderry-nh/decisions",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhciviccommons.com/local/londonderry-nh/decisions?body=1&date=2026-11-16",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhciviccommons.com/local/londonderry-nh/decisions/1",
+        "status": 404,
+        "expected": 404,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhciviccommons.com/admin/meeting-decisions",
+        "status": 303,
+        "expected": 303,
+        "location": "/admin",
+        "passed": true
+      },
+      {
+        "url": "https://nhciviccommons.com/admin/meeting-decisions/1",
+        "status": 303,
+        "expected": 303,
+        "location": "/admin",
+        "passed": true
+      },
+      {
+        "url": "https://nhciviccommons.com/api/admin/meeting-decisions",
+        "status": 303,
+        "expected": 303,
+        "location": "https://nhciviccommons.com/admin",
+        "passed": true
+      },
+      {
+        "url": "https://nhciviccommons.com/local/londonderry-nh",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhciviccommons.com/people/ron-dunn-10693",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhciviccommons.com/people/bob-slater",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/local/londonderry-nh",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/local/londonderry-nh?body=school-board&view=current",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/admin/local-government",
+        "status": 303,
+        "expected": 303,
+        "location": "/admin",
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/local/londonderry-nh?view=candidates",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/api/admin/local-government?peopleQuery=Ron",
+        "status": 303,
+        "expected": 303,
+        "location": "https://nhdeservesbetter.com/admin",
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/candidates",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhciviccommons.com/local/londonderry-nh",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/search?q=Ron%20Dunn",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/search?q=Bob%20Slater",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/people/sharon-carson-35",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/people/amanda-butcher",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/people/bob-slater",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/people/kevin-gray",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/people/deb-paul",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/people/alan-roy",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/people/kent-bachir",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/people/tim-porter",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/people/dan-bouchard",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/people/sara-loughlin",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/people/shawn-faber",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/people/ron-dunn-10693",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/people/kristine-perez-10694",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/people/ted-combes",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/volunteer/local-government",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/admin/local-changes",
+        "status": 303,
+        "expected": 303,
+        "location": "/admin",
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/admin/local-changes/1",
+        "status": 303,
+        "expected": 303,
+        "location": "/admin",
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/api/admin/local-changes",
+        "status": 303,
+        "expected": 303,
+        "location": "https://nhdeservesbetter.com/admin",
+        "passed": true
+      },
+      {
+        "url": "https://nhciviccommons.com/volunteer/local-government",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhciviccommons.com/admin/local-changes",
+        "status": 303,
+        "expected": 303,
+        "location": "/admin",
+        "passed": true
+      },
+      {
+        "url": "https://nhciviccommons.com/admin/local-changes/1",
+        "status": 303,
+        "expected": 303,
+        "location": "/admin",
+        "passed": true
+      },
+      {
+        "url": "https://nhciviccommons.com/api/admin/local-changes",
+        "status": 303,
+        "expected": 303,
+        "location": "https://nhciviccommons.com/admin",
+        "passed": true
+      }
+    ],
+    "isolated_browser_flow": [
+      "Volunteer fills and previews a sourced decision with optional named vote",
+      "Volunteer submits privately; no publication controls available",
+      "Administrator requests changes with feedback",
+      "Volunteer revises preserved fields and resubmits",
+      "Administrator checks source confirmation and approves",
+      "Published record includes source locator, unknown abstention total, and canonical person link",
+      "Correction form retains published values and named-vote source note"
+    ],
+    "production_test_decisions": 0
+  },
+  "permissions": {
+    "submit": [
+      "volunteer",
+      "profile_reviewer",
+      "super_admin"
+    ],
+    "review": [
+      "super_admin"
+    ],
+    "self_approval": false
+  },
+  "scope_notes": [
+    "Each entry represents one sourced motion or decision; no complete meeting transcripts or agenda import.",
+    "Named votes are optional and never inferred from aggregate or unanimous results.",
+    "Corrections retain the public decision URL and require a fresh review; stale versions and duplicate publication fail atomically.",
+    "Missing voter profiles or roles use the existing profile and role workflow.",
+    "Submission and review feedback are in-app; no email notifications sent."
+  ]
+}

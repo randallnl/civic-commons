@@ -1,4 +1,5 @@
 export const prerender = false;
+import { hasLocalProfileTarget, localReviewRequiredMessage } from '../../../lib/localPublicationAccess.js';
 
 import { env } from "cloudflare:workers";
 import {
@@ -28,6 +29,7 @@ export async function POST({ request }) {
     const form = await request.formData();
     const entityType = String(form.get("entityType") || "").trim();
     const entityKey = String(form.get("entityKey") || "").trim();
+    if (auth.session.role !== 'super_admin' && ['person','candidate','representative'].includes(entityType) && await hasLocalProfileTarget(adminDb(), [entityKey])) return forbiddenAdminResponse(localReviewRequiredMessage);
     const bucket = uploadBucket(entityType);
     if (!bucket) throw new Error("R2 bucket binding is not configured.");
 

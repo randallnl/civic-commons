@@ -1,0 +1,262 @@
+{
+  "phase": "Local government Phase 2",
+  "worker": "civic-commons",
+  "deployed_at": "2026-11-30T17:25:48.970434Z",
+  "deployment_id": "fba51e00-c7f8-4dc4-861d-a8c515039968",
+  "versions": [
+    {
+      "version_id": "b45e01ff-ea5a-4bed-abb3-c580681629c5",
+      "percentage": 100
+    }
+  ],
+  "phase1_version_id": "1c6c6a32-da61-471e-aa92-e201b0126c99",
+  "domains": [
+    "nhdeservesbetter.com",
+    "nhciviccommons.com"
+  ],
+  "directory": "https://nhdeservesbetter.com/local/londonderry-nh",
+  "admin_intake": "https://nhdeservesbetter.com/admin/local-government",
+  "recovery_bookmark_before": "00009141-00000070-00005133-0e2ad15b57a6ee2b7576c64d965bf7ff",
+  "migrations": [
+    {
+      "file": "migrations/0049_local_directory_metadata.sql",
+      "sha256": "662fec822763f5bdf84497b0c3ba9b014bbd97d7ddae8d96c10b54c028c1d23c",
+      "database": "nhdb",
+      "applied": true,
+      "bookmark_after": "00009141-00000076-00005133-481a4268aabe48ba23ba549e10069b90",
+      "tracking": "Applied individually with wrangler d1 execute; shared migration ledger unchanged."
+    },
+    {
+      "file": "migrations/0050_londonderry_directory_seed.sql",
+      "sha256": "db91f1f35a54a7f231e1da3d3d9b92ea9b6f17caea0685d66ca9ee82fe6a5e2a",
+      "database": "nhdb",
+      "applied": true,
+      "bookmark_after": "00009141-0000008a-00005133-d185222cf825f4a768e8889ae82f7f5e",
+      "tracking": "Applied individually with wrangler d1 execute; shared migration ledger unchanged."
+    }
+  ],
+  "database_verification": {
+    "counts": {
+      "people": 1390,
+      "state_office_roles": 417,
+      "state_candidate_roles": 1267,
+      "local_office_roles": 10,
+      "local_candidate_roles": 7
+    },
+    "reused_people": [
+      {
+        "id": 257,
+        "display_name": "Ron Dunn",
+        "slug": "ron-dunn-10693",
+        "offices": 1,
+        "candidacies": 1
+      },
+      {
+        "id": 258,
+        "display_name": "Kristine Perez",
+        "slug": "kristine-perez-10694",
+        "offices": 0,
+        "candidacies": 1
+      },
+      {
+        "id": 868,
+        "display_name": "Ted Combes",
+        "slug": "ted-combes",
+        "offices": 1,
+        "candidacies": 1
+      },
+      {
+        "id": 1226,
+        "display_name": "Shawn Faber",
+        "slug": "shawn-faber",
+        "offices": 1,
+        "candidacies": 0
+      }
+    ],
+    "local_foreign_key_violations": 0,
+    "new_people": 9
+  },
+  "validation": {
+    "tests_passed": 102,
+    "production_build": "passed",
+    "diff_check": "passed",
+    "browser_checks": [
+      "Public directory layout and role cards",
+      "School Board/current officials filter",
+      "Canonical Bob Slater profile, sources and contact",
+      "Existing person lookup and office-role update in isolated local preview",
+      "New person creation and candidate-role assignment in isolated local preview"
+    ],
+    "live_smoke_checks": [
+      {
+        "url": "https://nhdeservesbetter.com/local/londonderry-nh",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/local/londonderry-nh?body=school-board&view=current",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/api/admin/local-government?peopleQuery=Ron",
+        "status": 303,
+        "expected": 303,
+        "location": "https://nhdeservesbetter.com/admin",
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/admin/local-government",
+        "status": 303,
+        "expected": 303,
+        "location": "/admin",
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/search?q=Bob%20Slater",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/search?q=Ron%20Dunn",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/candidates",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/local/londonderry-nh?view=candidates",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhciviccommons.com/local/londonderry-nh",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/people/sharon-carson-35",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/people/kevin-gray",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/people/amanda-butcher",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/people/dan-bouchard",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/people/deb-paul",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/people/bob-slater",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/people/alan-roy",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/people/sara-loughlin",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/people/tim-porter",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/people/kent-bachir",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/people/shawn-faber",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/people/kristine-perez-10694",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/people/ron-dunn-10693",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/people/ted-combes",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      }
+    ],
+    "authenticated_production_mutations": "Not used for QA; mutation flows exercised in isolated local preview only."
+  },
+  "coverage_notes": [
+    "No upcoming candidacies verified; 2026 candidacies shown in history.",
+    "Service starts unknown; official term-ending months preserved without invented exact dates.",
+    "Existing state biographies, contacts, slugs and identifiers preserved by seed.",
+    "Publishing uses existing super_admin permissions; volunteer revision review remains a later phase."
+  ],
+  "release_fix": "Post-deploy smoke test found immutable Response.redirect headers on the admin Astro page. Replaced with Astro.redirect; verified unauthenticated 303 and authenticated 200 locally, then all 23 production checks passed."
+}

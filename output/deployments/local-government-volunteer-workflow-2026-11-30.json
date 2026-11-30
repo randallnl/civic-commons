@@ -1,0 +1,297 @@
+{
+  "release": "Local government volunteer submission and review workflow",
+  "worker": "civic-commons",
+  "deployed_at": "2026-11-30T17:41:40.934644Z",
+  "deployment_id": "f6799e0d-0953-4ac4-958b-8290910a3612",
+  "versions": [
+    {
+      "version_id": "9d93c935-c348-4c4e-abd4-93aabacb92ee",
+      "percentage": 100
+    }
+  ],
+  "previous_version_id": "b45e01ff-ea5a-4bed-abb3-c580681629c5",
+  "domains": [
+    "nhdeservesbetter.com",
+    "nhciviccommons.com"
+  ],
+  "volunteer_workspace": "https://nhdeservesbetter.com/volunteer/local-government",
+  "review_queue": "https://nhdeservesbetter.com/admin/local-changes",
+  "migration": {
+    "file": "migrations/0051_local_change_review.sql",
+    "sha256": "bda7bd7249185b58b091ccd5d2b44d52aa4dada61dc15b15f341d49c47907a14",
+    "database": "nhdb",
+    "applied": true,
+    "recovery_bookmark_before": "00009144-00000000-00005133-e9b32efd33ccd1326a5d697375dbf847",
+    "bookmark_after": "00009144-00000006-00005133-04a76ab3bcb26ae36cd574fe71ea21dc",
+    "tracking": "Applied individually with wrangler d1 execute; migration ledger unchanged."
+  },
+  "database_verification": {
+    "counts": {
+      "people": 1390,
+      "state_office_roles": 417,
+      "state_candidate_roles": 1267,
+      "local_office_roles": 10,
+      "local_candidate_roles": 7,
+      "submissions": 0,
+      "reviews": 0
+    },
+    "foreign_key_violations": 0,
+    "published_counts_unchanged": true
+  },
+  "validation": {
+    "tests_passed": 114,
+    "build": "passed",
+    "diff_check": "passed",
+    "live_checks": [
+      {
+        "url": "https://nhdeservesbetter.com/volunteer/local-government",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/admin/local-changes",
+        "status": 303,
+        "expected": 303,
+        "location": "/admin",
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/admin/local-changes/1",
+        "status": 303,
+        "expected": 303,
+        "location": "/admin",
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/api/admin/local-changes",
+        "status": 303,
+        "expected": 303,
+        "location": "https://nhdeservesbetter.com/admin",
+        "passed": true
+      },
+      {
+        "url": "https://nhciviccommons.com/volunteer/local-government",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhciviccommons.com/admin/local-changes",
+        "status": 303,
+        "expected": 303,
+        "location": "/admin",
+        "passed": true
+      },
+      {
+        "url": "https://nhciviccommons.com/admin/local-changes/1",
+        "status": 303,
+        "expected": 303,
+        "location": "/admin",
+        "passed": true
+      },
+      {
+        "url": "https://nhciviccommons.com/api/admin/local-changes",
+        "status": 303,
+        "expected": 303,
+        "location": "https://nhciviccommons.com/admin",
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/local/londonderry-nh",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/local/londonderry-nh?body=school-board&view=current",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/api/admin/local-government?peopleQuery=Ron",
+        "status": 303,
+        "expected": 303,
+        "location": "https://nhdeservesbetter.com/admin",
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/admin/local-government",
+        "status": 303,
+        "expected": 303,
+        "location": "/admin",
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/local/londonderry-nh?view=candidates",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhciviccommons.com/local/londonderry-nh",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/search?q=Ron%20Dunn",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/search?q=Bob%20Slater",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/candidates",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/people/sharon-carson-35",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/people/kent-bachir",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/people/bob-slater",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/people/alan-roy",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/people/tim-porter",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/people/sara-loughlin",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/people/dan-bouchard",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/people/deb-paul",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/people/kevin-gray",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/people/amanda-butcher",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/people/ron-dunn-10693",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/people/kristine-perez-10694",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/people/shawn-faber",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      },
+      {
+        "url": "https://nhdeservesbetter.com/people/ted-combes",
+        "status": 200,
+        "expected": 200,
+        "location": null,
+        "passed": true
+      }
+    ],
+    "isolated_browser_flow": [
+      "Volunteer searches existing profile",
+      "Volunteer previews and submits sourced biography edit",
+      "Administrator sees before/after and requests changes with feedback",
+      "Volunteer revises and resubmits",
+      "Administrator approves revision",
+      "Public local preview profile shows approved biography"
+    ],
+    "isolated_access_checks": [
+      "Volunteer review queue denied (403)",
+      "Direct local intake denied (403)",
+      "Legacy direct profile edit denied (403)",
+      "Direct local-role write denied (403)",
+      "Disabled volunteer existing session rejected (303)"
+    ],
+    "production_test_proposals": 0
+  },
+  "permissions": {
+    "submit": [
+      "volunteer",
+      "profile_reviewer",
+      "super_admin"
+    ],
+    "review": [
+      "super_admin"
+    ],
+    "self_approval": false
+  },
+  "scope_notes": [
+    "Profiles must already exist; administrators create missing people and election contests.",
+    "Submission status and feedback are shown in-app; no email notifications were sent.",
+    "Source snapshots, reviewer feedback, linked revisions, and publication are retained; stale/conflicting approvals fail without changing public data."
+  ]
+}

@@ -1,4 +1,6 @@
 export const prerender = false;
+import { adminDb } from '../../../lib/adminAuth';
+import { hasLocalProfileTarget, localReviewRequiredMessage } from '../../../lib/localPublicationAccess.js';
 
 import {
   canEditProfiles,
@@ -19,6 +21,10 @@ export async function POST({ request }) {
     const form = await request.formData();
     const id = Number(form.get("id"));
     const action = String(form.get("action") || "").trim();
+    if (action === 'approve' && auth.session.role !== 'super_admin') {
+      const pending = await adminDb().prepare('SELECT person_key FROM profile_update_submissions WHERE id=?').bind(id).first();
+      if (pending && await hasLocalProfileTarget(adminDb(), [pending.person_key])) return forbiddenAdminResponse(localReviewRequiredMessage);
+    }
     redirectTo = safeRedirectPath(form.get("redirectTo")) || redirectTo;
 
     await moderateProfileUpdateSubmission({

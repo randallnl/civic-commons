@@ -504,6 +504,11 @@ function profileTrafficDate(value = "") {
               {userCanManageReviewers && <a class:list={[adminArea === "reviewers" && "active"]} href="/admin/reviewers">Reviewers</a>}
               {userCanUseDataArea && <a class:list={[adminArea === "data" && "active"]} href="/admin/data">Data tools</a>}
               {userCanUseSourceDataTools && <a href="/admin/votes">Vote review</a>}
+              {userCanUseSourceDataTools && <a href="/admin/local-government">Local government</a>}
+              {userCanEditProfiles && <a href="/volunteer/local-government">Local updates</a>}
+              {userCanUseSourceDataTools && <a href="/admin/local-changes">Review local updates</a>}
+              {userCanEditProfiles && <a href="/volunteer/meeting-decisions">Record a meeting decision</a>}
+              {userCanUseSourceDataTools && <a href="/admin/meeting-decisions">Review meeting decisions</a>}
               {userCanManageReviewers && <a href="/admin/audit-log">Audit log</a>}
             </nav>
           </section>

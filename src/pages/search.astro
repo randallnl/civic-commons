@@ -1,5 +1,7 @@
 ---
 export const prerender = false;
+import { env } from "cloudflare:workers";
+import { searchLocalPeople } from "../lib/localDirectory.js";
 
 import TopNav from "../components/TopNav.astro";
 import SiteFooter from "../components/SiteFooter.astro";
@@ -22,15 +24,16 @@ let communities = [];
 let people = [];
 let bills = [];
 let articles = [];
-let availability = { communities: true, legislators: true, candidates: true, bills: true, articles: true };
+let availability = { communities: true, legislators: true, candidates: true, bills: true, articles: true, local: true };
 
 if (q && !queryTooLong) {
-  const [communityResult, repResult, candidateResult, billResult, articleResult] = await Promise.allSettled([
+  const [communityResult, repResult, candidateResult, billResult, articleResult, localResult] = await Promise.allSettled([
     getCommunities({ q, body: "", limit: 12, articleLimit: 0 }),
     getRepresentatives({ q, limit: 20 }),
     getCandidates({ q, electionYear: 2026, limit: 20 }),
     getBills({ q: billSearchQuery(q), limit: 20 }),
     getArticles({ q, limit: 20 }),
+    searchLocalPeople(env.d1_db, q),
   ]);
 
   availability = {
@@ -39,6 +42,7 @@ if (q && !queryTooLong) {
     candidates: candidateResult.status === "fulfilled",
     bills: billResult.status === "fulfilled",
     articles: articleResult.status === "fulfilled",
+    local: localResult.status === "fulfilled",
   };
 
   communities = communityResult.status === "fulfilled" ? communityResult.value.communities || [] : [];
@@ -71,7 +75,10 @@ if (q && !queryTooLong) {
         isTpActionAligned: isTpActionAligned(person),
       }))
     : [];
-  people = mergePeopleSearchResults(legislators, candidates, q);
+  people = mergePeopleSearchResults(legislators, candidates, q, localResult.status === "fulfilled" ? localResult.value : []);
+  if ("londonderry".includes(q.toLowerCase()) || q.toLowerCase().includes("londonderry")) {
+    communities.unshift({ name: "Londonderry local government", localHref: "/local/londonderry-nh", county: "Rockingham", body: "local" });
+  }
 }
 
 const hasPartialResults = Object.values(availability).some((available) => !available);
@@ -87,6 +94,7 @@ function communityName(community = {}) {
 }
 
 function bodyLabel(community = {}) {
+  if (community.localHref) return "Local government";
   const value = String(community.chamber || community.body || "").toLowerCase();
   if (value === "senate" || value === "s") return "Senate";
   if (value === "house" || value === "h") return "House";
@@ -180,7 +188,7 @@ function previewText(text = "", maxLength = 170) {
 
                   return (
                     <li>
-                      <a href={communityPath(community)}>
+                      <a href={community.localHref || communityPath(community)}>
                         <span>
                           <strong>{communityName(community)}</strong>
                           <small>
@@ -204,7 +212,7 @@ function previewText(text = "", maxLength = 170) {
 
           <div class="group">
             <h2>People <span class="count">{people.length}</span></h2>
-            {!availability.legislators && !availability.candidates ? (
+            {!availability.legislators && !availability.candidates && !availability.local ? (
               <p>People results are temporarily unavailable.</p>
             ) : people.length === 0 ? (
               <p>{availability.legislators && availability.candidates ? "No legislators or candidates found." : "No people found in the available results."}</p>
@@ -228,6 +236,7 @@ function previewText(text = "", maxLength = 170) {
                               {[
                                 person.isLegislator ? "Current legislator" : "",
                                 person.isCandidate ? "Current candidate" : "",
+                                person.localRoles?.join("; "),
                                 person.chamber || person.candidateOffice,
                                 person.party,
                                 person.district,

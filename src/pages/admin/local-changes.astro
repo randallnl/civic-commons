@@ -1,0 +1,22 @@
+---
+export const prerender=false;
+import {env} from 'cloudflare:workers';
+import TopNav from '../../components/TopNav.astro';
+import SiteFooter from '../../components/SiteFooter.astro';
+import {currentAdminSession} from '../../lib/adminAuth';
+import {canReviewLocalChanges,listLocalChanges,changeLabels,changeStatusLabels} from '../../lib/localChangeReview.js';
+const session=await currentAdminSession(Astro.request);
+if(!session)return Astro.redirect('/admin',303);
+if(!canReviewLocalChanges(session))return new Response('Only administrators can review the local update queue.',{status:403});
+Astro.response.headers.set('Cache-Control','no-store');
+const status=Astro.url.searchParams.has('status')?Astro.url.searchParams.get('status'):'pending';
+let queue={rows:[],nextCursor:0},error='';
+try{queue=await listLocalChanges(env.d1_db,session,{queue:true,status,before:Number(Astro.url.searchParams.get('before'))||0});}catch(e){error=e.message;}
+---
+<html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><meta name="robots" content="noindex"/><title>Review local updates | NH Deserves Better</title></head><body><TopNav/><main class="page review-queue"><a href="/admin">Admin overview</a><h1>Review local updates</h1><p>Check the proposed changes and their sources before publishing.</p><a href="/volunteer/local-government">Submit an update / My submissions</a>
+<p><a href="/admin/meeting-decisions">Review meeting decisions</a></p>
+<form method="get"><label>Status<select name="status"><option value="" selected={status===''}>All submissions</option>{Object.entries(changeStatusLabels).map(([key,label])=><option value={key} selected={status===key}>{label}</option>)}</select></label><button>Filter</button></form>
+{error?<p role="alert">{error}</p>:queue.rows.length?<div class="queue">{queue.rows.map(s=><a href={`/admin/local-changes/${s.id}`}><strong>{s.display_name}</strong><span>{changeLabels[s.kind]} · {changeStatusLabels[s.status]}</span><small>Submitted {s.created_at.slice(0,10)} by {s.submitted_by}</small></a>)}</div>:<p class="empty">No submissions match this status.</p>}
+{queue.nextCursor > 0 &&<a href={`?status=${status}&before=${queue.nextCursor}`}>Older submissions</a>}
+</main><SiteFooter/></body></html>
+<style>.review-queue{max-width:960px}h1{font-size:clamp(2rem,5vw,3.4rem)}a{color:#24495d}p{line-height:1.6}form{display:flex;gap:16px;align-items:end;margin:28px 0}label{display:grid;gap:8px;font-weight:750}select,button{padding:12px;border:1px solid #aab6bf;border-radius:8px;font:inherit}button{background:#24495d;color:white;font-weight:750;cursor:pointer}.queue{display:grid;gap:16px}.queue a{display:grid;gap:9px;padding:24px;background:white;border:1px solid #ccd5dc;border-radius:14px;overflow-wrap:anywhere}.queue strong{font-size:1.3rem}.empty{padding:24px;border:1px dashed #aab6bf;border-radius:12px}</style>
