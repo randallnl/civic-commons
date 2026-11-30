@@ -554,3 +554,17 @@ previews and alignment display, while local-only or historical records show thei
 actual roles without a legislative rating or an empty state vote panel. The page
 hydrates legislative previews only for the current page rather than loading every
 legislator. No database migration or public-data changes are required.
+
+### Compact profile roles
+
+Profiles and volunteer previews share one Roles card. Current offices, active
+candidacies, and incoming offices are separate groups across state and local
+government. Each role is collapsed initially, with its office, district or town,
+government level, date, and status visible. Expanding reveals sources and the full
+record. Past offices and candidacies sit within a collapsed history section.
+Completed state election outcomes belong in history even if the underlying
+candidate record still has an active status. A legislator's older sessions are
+historical, and the canonical current-legislator flag controls current service.
+The existing state Roles card retains campaign submission controls, voting
+attendance, and detailed election results. No new profiles or data migration are
+needed.

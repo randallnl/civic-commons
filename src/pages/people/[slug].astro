@@ -4,6 +4,7 @@ export const prerender = false;
 import { env } from "cloudflare:workers";
 import ArticleList from "../../components/ArticleList.astro";
 import PersonGovernmentRoles from "../../components/PersonGovernmentRoles.astro";
+import LocalProfileRoles from "../../components/LocalProfileRoles.astro";
 import { getPersonGovernmentRoles } from "../../lib/localGovernment.js";
 import { getLocalPersonProfile, localDateLabel, safePublicUrl } from "../../lib/localDirectory.js";
 import BillPositionSummary from "../../components/BillPositionSummary.astro";
@@ -1257,7 +1258,8 @@ function uniqueTowns(towns = []) {
           </aside>
       </PersonProfileHero>
 
-      <PersonGovernmentRoles profile={governmentProfile} />
+      {!linkedCandidateForEndorsements && <PersonGovernmentRoles profile={governmentProfile} />}
+      {linkedCandidateForEndorsements && <LocalProfileRoles profile={governmentProfile} showRoles={false} />}
       {localProfile && <>
         <p><a href={`/volunteer/local-government?personId=${localProfile.person.id}`}>Submit a profile or local role update for review</a></p>
         <p>{localProfile.person.profileVerifiedOn ? `Profile information verified ${localDateLabel(localProfile.person.profileVerifiedOn)}` : "Local role verification dates are shown with each source."}
@@ -1379,8 +1381,8 @@ function uniqueTowns(towns = []) {
         <section class="panel candidate-role-panel" id="candidate-role">
           <div class="section-heading split-heading">
             <div>
-              <p class="eyebrow">{hasLegislatorProfile ? "Roles" : isFormerCandidateProfile ? "Past Candidacy" : "2026 Candidate Role"}</p>
-              <h2>{hasLegislatorProfile ? "Current role and candidacies" : "Candidate information for this person"}</h2>
+              <p class="eyebrow">Roles</p>
+              <h2>Offices and candidacies</h2>
             </div>
             <div class="role-panel-actions">
               <button
@@ -1404,63 +1406,10 @@ function uniqueTowns(towns = []) {
             </div>
           </div>
 
-          <details class="role-disclosure" id="role-details">
-            <summary>
-              <span class="role-summary-copy">
-                <span class="role-summary-label">At a glance</span>
-                <strong>{hasLegislatorProfile
-                  ? `${officeLabel}${districtLabel ? ` · ${districtLabel}` : ""}`
-                  : linkedCandidateOfficeLine || "Office not listed"}</strong>
-                <span class="role-summary-meta">{hasLegislatorProfile
-                  ? `2026 candidacy: ${linkedCandidateOfficeLine || "Office not listed"}`
-                  : `${isFormerCandidateProfile ? formerCandidacyLabel : "2026 candidate"} · ${formatCandidateParty(linkedCandidateForEndorsements.politicalParty)}`}</span>
-              </span>
-              <span class="role-summary-toggle">
-                <span class="role-summary-more">View more</span>
-                <span class="role-summary-less">Show less</span>
-              </span>
-            </summary>
-            <div class="role-disclosure-content">
-          {hasLegislatorProfile ? (
-            <div class="role-tabs">
-              <input type="radio" name="profile-role-tabs" id="role-tab-current" checked />
-              <input type="radio" name="profile-role-tabs" id="role-tab-candidate" />
-
-              <div class="role-tab-list" role="tablist" aria-label="Profile roles">
-                <label for="role-tab-current" id="role-tab-current-label" role="tab" aria-controls="role-panel-current">
-                  Current role
-                </label>
-                <label for="role-tab-candidate" id="role-tab-candidate-label" role="tab" aria-controls="role-panel-candidate">
-                  2026 candidacy
-                </label>
-              </div>
-
-              <div
-                class="role-tab-panel role-tab-panel-current"
-                id="role-panel-current"
-                role="tabpanel"
-                aria-labelledby="role-tab-current-label"
-              >
-                <div class="candidate-role-grid">
-                  <article>
-                    <span>Office</span>
-                    <strong>{officeLabel || "Not listed"}</strong>
-                  </article>
-                  <article>
-                    <span>District</span>
-                    <strong>{districtLabel || "Not listed"}</strong>
-                  </article>
-                  {countiesRepresented && (
-                    <article>
-                      <span>Counties represented</span>
-                      <strong>{countiesRepresented}</strong>
-                    </article>
-                  )}
-                  <article data-party-row>
-                    <span>Party</span>
-                    <strong>{formatParty(person.party)}</strong>
-                  </article>
-                  <article class="candidate-role-wide role-attendance-item">
+          <PersonGovernmentRoles profile={governmentProfile} embedded showDecisions={false} candidateOfficeContext={{...linkedCandidateOfficeContext, electionYear: linkedCandidateForEndorsements.electionYear || 2026}}>
+            {hasLegislatorProfile && <details class="legislative-record-details" id="role-details">
+              <summary>Voting attendance and previous election results</summary>
+              <div class="legislative-record-content">
                     <div class="attendance-card" aria-label={voteAttendance.label}>
                       <div>
                         <span>Vote Attendance</span>
@@ -1475,17 +1424,6 @@ function uniqueTowns(towns = []) {
                         {voteAttendance.notVoting > 0 && ` ${voteAttendance.notVoting} absent, excused, or not voting.`}
                       </p>
                     </div>
-                  </article>
-                  {townServiceAreas.length ? (
-                    <article class="candidate-role-wide">
-                      <span>Towns represented</span>
-                      <strong>
-                        {townServiceAreas.flatMap((area) => area.towns).join(", ")}
-                      </strong>
-                    </article>
-                  ) : null}
-                </div>
-
                 {previousElectionResults.length > 0 && (
                   <div class="current-role-election-history" id="election-history">
                     <div class="current-role-election-heading">
@@ -1541,75 +1479,8 @@ function uniqueTowns(towns = []) {
                   </div>
                 )}
               </div>
-
-              <div
-                class="role-tab-panel role-tab-panel-candidate"
-                id="role-panel-candidate"
-                role="tabpanel"
-                aria-labelledby="role-tab-candidate-label"
-              >
-                <div class="candidate-role-grid">
-                  <article>
-                    <span>Office sought</span>
-                    {linkedCandidateOfficeContext?.href ? (
-                      <a class="candidate-office-link" href={linkedCandidateOfficeContext.href}>
-                        <strong>{linkedCandidateOfficeContext.label || "Office not listed"}</strong>
-                        <small>
-                          {linkedCandidateOfficeContext.metaLabel}
-                        </small>
-                      </a>
-                    ) : (
-                      <strong>{linkedCandidateOfficeLine || "Office not listed"}</strong>
-                    )}
-                  </article>
-                  <article data-party-row>
-                    <span>Party</span>
-                    <strong>{formatCandidateParty(linkedCandidateForEndorsements.politicalParty)}</strong>
-                  </article>
-                  <article>
-                    <span>Election year</span>
-                    <strong>{linkedCandidateForEndorsements.electionYear || "2026"}</strong>
-                  </article>
-                  {linkedCandidateTowns && (
-                    <article class="candidate-role-wide">
-                      <span>Towns represented</span>
-                      <strong>{linkedCandidateTowns}</strong>
-                    </article>
-                  )}
-                </div>
-              </div>
-            </div>
-          ) : (
-            <div class="candidate-role-grid">
-              <article>
-                <span>Office sought</span>
-                {linkedCandidateOfficeContext?.href ? (
-                  <a class="candidate-office-link" href={linkedCandidateOfficeContext.href}>
-                    <strong>{linkedCandidateOfficeContext.label || "Office not listed"}</strong>
-                    <small>{linkedCandidateOfficeContext.metaLabel}</small>
-                  </a>
-                ) : (
-                  <strong>{linkedCandidateOfficeLine || "Office not listed"}</strong>
-                )}
-              </article>
-              <article data-party-row>
-                <span>Party</span>
-                <strong>{formatCandidateParty(linkedCandidateForEndorsements.politicalParty)}</strong>
-              </article>
-              <article>
-                <span>Election year</span>
-                <strong>{linkedCandidateForEndorsements.electionYear || "2026"}</strong>
-              </article>
-              {linkedCandidateTowns && (
-                <article class="candidate-role-wide">
-                  <span>Towns represented</span>
-                  <strong>{linkedCandidateTowns}</strong>
-                </article>
-              )}
-            </div>
-          )}
-            </div>
-          </details>
+            </details>}
+          </PersonGovernmentRoles>
 
           <div
             class="profile-update-panel profile-update-panel-inline"
@@ -2772,6 +2643,10 @@ function uniqueTowns(towns = []) {
     background: #dc4d09;
     border-color: #b6390a;
   }
+
+  .legislative-record-details { margin-top:16px;border-top:1px solid #e2e8f0; }
+  .legislative-record-details > summary { padding:14px 0 4px;font-size:.86rem;font-weight:800;cursor:pointer;color:#475569; }
+  .legislative-record-content { padding-top:14px; }
 
   .candidate-role-panel {
     margin: 0;

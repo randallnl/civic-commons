@@ -48,7 +48,7 @@ export async function saveLocalGovernmentRecord(db, resource, input) {
 export async function getPersonGovernmentRoles(db, personId) {
   const id = parseLocalPersonId(personId);
   const person = await db.prepare(
-    "SELECT id, slug, display_name FROM d1_people WHERE id = ?",
+    "SELECT id, slug, display_name, is_current_legislator FROM d1_people WHERE id = ?",
   ).bind(id).first();
   if (!person) return null;
   const results = await db.batch([

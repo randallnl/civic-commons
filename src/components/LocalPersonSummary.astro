@@ -33,7 +33,7 @@ const status = current.length ? 'Current local official' : incoming.length ? 'In
   <div class="hero-meta">
     {p.party && <span class:list={['meta-pill', 'party-pill', partyClassName(p.party)]} data-party-affiliation>{formatCandidateParty(p.party)}</span>}
     <span class="meta-pill">{status}</span>
-    {hasStateRoles && <a class="meta-pill" href="#state-role-history">State roles on this profile</a>}
+    {hasStateRoles && <a class="meta-pill" href="#roles">State and local roles</a>}
     {current.length > 0 && upcoming.length > 0 && <span class="meta-pill">Also running for office</span>}
   </div>
   <div class="bio">
