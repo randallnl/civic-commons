@@ -3,6 +3,8 @@ export const prerender = false;
 
 import { env } from "cloudflare:workers";
 import ArticleList from "../../components/ArticleList.astro";
+import StateVoteGroup from "../../components/StateVoteGroup.astro";
+import { groupStateVotes, stateVoteInventory, canUsePersonGrade, stateVoteKey, stateVotesHref } from "../../lib/voteRoleContext.js";
 import PersonGovernmentRoles from "../../components/PersonGovernmentRoles.astro";
 import LocalProfileRoles from "../../components/LocalProfileRoles.astro";
 import { getPersonGovernmentRoles } from "../../lib/localGovernment.js";
@@ -77,6 +79,7 @@ import {
   isVotingAction,
   normalizeBillCode,
   representativeGradeFor,
+  representativeOnlineTestimonyGrade,
   representativeOnlineTestimonyVoteStance,
   representativeVoteAttendance,
   representativeVoteImpact,
@@ -244,18 +247,21 @@ try {
   console.error(error?.message || "Unable to load tracked bill data.");
 }
 
+billSummaries = new Map(billSummaries);
 const voteHistory = representative ? apiData?.voteHistory || [] : [];
-const voteAttendance = representativeVoteAttendance(voteHistory);
+let voteInventory = [];
+try { if(representative) voteInventory = await stateVoteInventory(env.d1_db, representative); }
+catch(error) { console.error('Unable to establish vote coverage',error); }
+const summaryYears = [...new Set(voteHistory.map(v=>Number(v.sessionyear)).filter(Boolean))];
+await Promise.all(summaryYears.map(async year => {
+  try { const summaries = await getBillSummaries({year}); for(const [code,bill] of summaries) billSummaries.set(`${year}:${code}`,bill); }
+  catch(error) { console.error('Unable to load session testimony',year,error); }
+}));
+const trackerSessionYear = Math.max(0,...voteInventory.map(v=>Number(v.sessionyear)||0));
 const normalizedVoteHistory = voteHistory
   .map((vote) => normalizeVote(vote, trackedBills, billSummaries))
   .filter((vote) => isVotingAction(vote));
 let trackedVotes = normalizedVoteHistory.filter((vote) => vote.trackedBill);
-const voteGrade = representativeGradeFor(
-  { ...representative, voteHistory },
-  trackedBills,
-  billSummaries,
-);
-const voteTestimonyAlignmentPercent = testimonyAlignmentPercentForGrade(voteGrade);
 const showAlignmentRating = Number(
   representative?.show_alignment_rating ??
   representative?.showAlignmentRating ??
@@ -277,9 +283,19 @@ trackedVotes = await Promise.all(
     }
   }),
 );
-const trackedVotePreviews = votePreviewSelection(trackedVotes, normalizedVoteHistory, {
-  limit: 5,
-});
+const stateVoteGroups = groupStateVotes(governmentProfile, normalizedVoteHistory, voteInventory).map(group => ({...group,
+  previews: votePreviewSelection(trackedVotes.filter(v=>stateVoteKey(v.legislativebody,v.sessionyear)===group.key), group.votes, {limit:5}),
+}));
+const currentStateVoteGroups = stateVoteGroups.filter(g=>g.current);
+const previousStateVoteGroups = stateVoteGroups.filter(g=>!g.current);
+const primaryVoteGroup = currentStateVoteGroups[0] || stateVoteGroups[0];
+const primaryVotes = primaryVoteGroup?.votes || [];
+const scopedCache = canUsePersonGrade(voteInventory, primaryVoteGroup);
+const voteGrade = (scopedCache ? representativeGradeFor({...representative, voteHistory:primaryVotes},trackedBills,billSummaries) : representativeOnlineTestimonyGrade(primaryVotes,billSummaries)) || {label:'No scored votes available for this office and term.',percent:null};
+const voteTestimonyAlignmentPercent = testimonyAlignmentPercentForGrade(voteGrade);
+const voteScoreContext = primaryVoteGroup ? `${primaryVoteGroup.label} · ${primaryVoteGroup.coverage}${scopedCache ? '' : ' shown'}` : 'State legislative score · office and term not established';
+const voteAttendance = representativeVoteAttendance(primaryVotes);
+
 
 const officeLabel = apiTerm.title || "Civic profile";
 const bodyLabel = apiTerm.body || "New Hampshire";
@@ -624,8 +640,9 @@ function representativeToTerm(rep = {}) {
 
 function normalizeVote(vote = {}, bills = new Map(), summaries = new Map()) {
   const billNumber = vote.condensedbillno || vote.bill_number || "";
-  const trackedBill = trackedBillForVote(bills, vote);
-  const billSummary = summaries.get(normalizeBillCode(billNumber));
+  const trackedBill = Number(vote.sessionyear) === trackerSessionYear ? trackedBillForVote(bills, vote) : null;
+  const candidateSummary = summaries.get(`${vote.sessionyear}:${normalizeBillCode(billNumber)}`) || summaries.get(normalizeBillCode(billNumber));
+  const billSummary = candidateSummary && Number(candidateSummary.sessionyear) === Number(vote.sessionyear) ? candidateSummary : null;
 
   return {
     ...vote,
@@ -1127,14 +1144,14 @@ function uniqueTowns(towns = []) {
           <div class="profile-grade-row">
             <a
               class="profile-grade testimony-alignment"
-              href="/vote-grades"
-              title={`Testimony alignment. ${voteGrade.label}`}
-              aria-label={`${voteTestimonyAlignmentPercent === null ? "No" : `${voteTestimonyAlignmentPercent}%`} testimony alignment. ${voteGrade.label}`}
+              href={primaryVoteGroup ? stateVotesHref(canonicalProfileSlug,primaryVoteGroup) : "/vote-grades"}
+              title={`${voteScoreContext}. Testimony alignment. ${voteGrade.label}`}
+              aria-label={`${voteTestimonyAlignmentPercent === null ? "No" : `${voteTestimonyAlignmentPercent}%`} testimony alignment. ${voteScoreContext}. ${voteGrade.label}`}
             >
               <span>{voteTestimonyAlignmentPercent === null ? "N/A" : `${voteTestimonyAlignmentPercent}%`}</span>
               <small>Testimony aligned</small>
             </a>
-            <p>{voteGrade.label}</p>
+            <p><strong class="score-context">{voteScoreContext}</strong><span>{voteGrade.label}</span></p>
           </div>
           )}
 
@@ -1258,8 +1275,7 @@ function uniqueTowns(towns = []) {
           </aside>
       </PersonProfileHero>
 
-      {!linkedCandidateForEndorsements && <PersonGovernmentRoles profile={governmentProfile} />}
-      {linkedCandidateForEndorsements && <LocalProfileRoles profile={governmentProfile} showRoles={false} />}
+      {!linkedCandidateForEndorsements && <PersonGovernmentRoles profile={governmentProfile} showDecisions={false} showVoteLinks showStateVoteLinks={hasLegislatorProfile} />}
       {localProfile && <>
         <p><a href={`/volunteer/local-government?personId=${localProfile.person.id}`}>Submit a profile or local role update for review</a></p>
         <p>{localProfile.person.profileVerifiedOn ? `Profile information verified ${localDateLabel(localProfile.person.profileVerifiedOn)}` : "Local role verification dates are shown with each source."}
@@ -1406,13 +1422,13 @@ function uniqueTowns(towns = []) {
             </div>
           </div>
 
-          <PersonGovernmentRoles profile={governmentProfile} embedded showDecisions={false} candidateOfficeContext={{...linkedCandidateOfficeContext, electionYear: linkedCandidateForEndorsements.electionYear || 2026}}>
+          <PersonGovernmentRoles profile={governmentProfile} embedded showDecisions={false} showVoteLinks showStateVoteLinks={hasLegislatorProfile} candidateOfficeContext={{...linkedCandidateOfficeContext, electionYear: linkedCandidateForEndorsements.electionYear || 2026}}>
             {hasLegislatorProfile && <details class="legislative-record-details" id="role-details">
               <summary>Voting attendance and previous election results</summary>
               <div class="legislative-record-content">
                     <div class="attendance-card" aria-label={voteAttendance.label}>
                       <div>
-                        <span>Vote Attendance</span>
+                        <span>Vote Attendance · {primaryVoteGroup?.label || "State legislative service"}</span>
                         <strong>
                           {voteAttendance.percent === null
                             ? "No data"
@@ -1420,7 +1436,7 @@ function uniqueTowns(towns = []) {
                         </strong>
                       </div>
                       <p>
-                        {voteAttendance.recorded} recorded of {voteAttendance.accountableTotal} documented voting actions.
+                        {primaryVoteGroup?.coverage} shown · {voteAttendance.recorded} recorded of {voteAttendance.accountableTotal} documented voting actions.
                         {voteAttendance.notVoting > 0 && ` ${voteAttendance.notVoting} absent, excused, or not voting.`}
                       </p>
                     </div>
@@ -2168,104 +2184,15 @@ function uniqueTowns(towns = []) {
               </div>
             </div>
 
-            {trackedVotePreviews.length ? (
-              <>
-                <section class="vote-color-legend" aria-label="Representative vote color legend">
-                  <div class="legend-items">
-                    <span class="legend-item legislator-support">Aligned</span>
-                    <span class="legend-item legislator-oppose">Not aligned</span>
-                    <span class="legend-item legislator-neutral">Neutral</span>
-                  </div>
-                  <a href="/vote-interpretations">How vote labels work</a>
-                </section>
+            <p class="vote-record-hint">Votes are grouped by the office and legislative term in which they were cast.</p>
+            {currentStateVoteGroups.map(group=><StateVoteGroup group={group} slug={canonicalProfileSlug}/>)}
+            {previousStateVoteGroups.length>0 && <details class="previous-vote-terms"><summary>Previous terms and other legislative records ({previousStateVoteGroups.length})</summary><div>{previousStateVoteGroups.map(group=><StateVoteGroup group={group} slug={canonicalProfileSlug}/>)}</div></details>}
+            {!stateVoteGroups.length && <p class="empty">No recorded voting-action previews are available yet.</p>}
 
-                <div class="vote-list">
-                  {trackedVotePreviews.map((vote) => {
-                    const billCode =
-                      vote.trackedBill?.code ||
-                      vote.bill_number ||
-                      vote.billSummary?.condensedbillno ||
-                      "";
-                    const stance = vote.billSummary
-                      ? representativeOnlineTestimonyVoteStance(vote, vote.billSummary)
-                      : representativeVoteStance(vote, vote.trackedBill);
-                    const voteImpact = vote.trackedBill
-                      ? representativeVoteImpact(vote, {
-                          ...vote.billSummary,
-                          ...vote.trackedBill,
-                        })
-                      : "";
-                    const billTitle =
-                      vote.billSummary?.name ||
-                      vote.billSummary?.title ||
-                      vote.trackedBill?.name ||
-                      vote.title;
-                    const billHeading = formatVotePreviewHeading(
-                      billCode,
-                      billTitle,
-                    );
-
-                    return (
-                      <details class="vote-card">
-                        <summary>
-                          <span class="vote-summary-copy">
-                            <strong class="vote-summary-title">{billHeading}</strong>
-                            <span class:list={["vote-summary-stance", stance.className]}>{stance.label}</span>
-                          </span>
-                          <span class="vote-summary-toggle" aria-hidden="true"><span class="more">+</span><span class="less">−</span></span>
-                        </summary>
-                        <div class="vote-card-main">
-                          <div class="vote-heading">
-                            <h3>
-                              <a
-                                href={billDetailPath(
-                                  billCode,
-                                  vote.billSummary?.sessionyear || vote.sessionyear,
-                                )}
-                              >
-                                {billHeading}
-                              </a>
-                          </h3>
-                          </div>
-                          <div class="vote-copy">
-                            <div class:list={["vote-interpretation", stance.className]}>
-                              <strong>Representative vote</strong>
-                              <a
-                                class:list={["legislator-vote-pill", stance.className]}
-                                href="/vote-interpretations"
-                                title="How do we determine this?"
-                                aria-label={`How do we determine this? ${stance.label}`}
-                              >
-                                {stance.label}
-                              </a>
-                              {voteImpact && (
-                                <p class="vote-impact">{voteImpact}</p>
-                              )}
-                            </div>
-                          </div>
-                          <div class="vote-pill-stack">
-                            {vote.billSummary && (
-                              <BillPositionSummary bill={vote.billSummary} compact />
-                            )}
-                          </div>
-                        </div>
-                      </details>
-                    );
-                  })}
-                </div>
-                <div class="vote-history-actions">
-                  <a class="section-action" href={trackedVotesHref}>
-                    See all votes
-                  </a>
-                </div>
-              </>
-            ) : (
-              <p class="empty">
-                No recorded voting-action previews are available yet.
-              </p>
-            )}
           </section>
           )}
+
+          <LocalProfileRoles profile={governmentProfile} showRoles={false} />
 
           <section class="panel community-context-panel">
             <div class="section-heading split-heading">
@@ -3924,6 +3851,11 @@ function uniqueTowns(towns = []) {
     text-align: center;
   }
 
+  .score-context { display:block;font-size:.8rem;line-height:1.45;margin-bottom:5px; }
+  .vote-record-hint { font-size:.8rem;color:#53616c;line-height:1.45; }
+  .previous-vote-terms { margin-top:20px;border-top:1px solid #e2e8f0; }
+  .previous-vote-terms>summary { cursor:pointer;font-size:.88rem;font-weight:800;padding:14px 0; }
+  .previous-vote-terms>div { padding-top:4px; }
   .tracked-votes-panel .section-heading { margin-bottom: 12px; }
   .tracked-votes-panel .section-heading h2 { font-size: 1.35rem; }
   .tracked-votes-panel .vote-list { gap: 7px; }

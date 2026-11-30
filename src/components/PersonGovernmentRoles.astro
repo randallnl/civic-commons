@@ -2,15 +2,15 @@
 import LocalProfileRoles from './LocalProfileRoles.astro';
 import ProfileRoleDisclosure from './ProfileRoleDisclosure.astro';
 import { profileRoleGroups } from '../lib/profileRoleGroups.js';
-const { profile, showDecisions = true, embedded = false, candidateOfficeContext } = Astro.props;
+const { profile, showDecisions = true, embedded = false, candidateOfficeContext, showVoteLinks = showDecisions, showStateVoteLinks = false } = Astro.props;
 const groups = profileRoleGroups(profile);
 const historyCount = groups.history.reduce((sum, group) => sum + group.roles.length, 0);
 ---
 <section class:list={['person-government-roles', !embedded && 'panel roles-card']} id="roles" aria-label="Roles">
   {!embedded && <header><p class="eyebrow">Roles</p><h2>Offices and candidacies</h2></header>}
   <p class="role-hint">Select a role for details and sources.</p>
-  {groups.active.map(group => <section class="role-group active-group"><h3>{group.title} <span>{group.roles.length}</span></h3><div class="role-list">{group.roles.map(entry => <ProfileRoleDisclosure entry={entry} person={profile?.person} candidateOfficeContext={candidateOfficeContext}/>)}</div></section>)}
-  {historyCount > 0 && <details class="role-history"><summary>Past roles and candidacies <span>({historyCount})</span></summary><div class="history-groups">{groups.history.map(group => <section class="role-group"><h3>{group.title} <span>{group.roles.length}</span></h3><div class="role-list">{group.roles.map(entry => <ProfileRoleDisclosure entry={entry} person={profile?.person} candidateOfficeContext={candidateOfficeContext}/>)}</div></section>)}</div></details>}
+  {groups.active.map(group => <section class="role-group active-group"><h3>{group.title} <span>{group.roles.length}</span></h3><div class="role-list">{group.roles.map(entry => <ProfileRoleDisclosure entry={entry} person={profile?.person} candidateOfficeContext={candidateOfficeContext} showVoteLink={showVoteLinks && (entry.scope === 'Local' || showStateVoteLinks)}/>)}</div></section>)}
+  {historyCount > 0 && <details class="role-history"><summary>Past roles and candidacies <span>({historyCount})</span></summary><div class="history-groups">{groups.history.map(group => <section class="role-group"><h3>{group.title} <span>{group.roles.length}</span></h3><div class="role-list">{group.roles.map(entry => <ProfileRoleDisclosure entry={entry} person={profile?.person} candidateOfficeContext={candidateOfficeContext} showVoteLink={showVoteLinks && (entry.scope === 'Local' || showStateVoteLinks)}/>)}</div></section>)}</div></details>}
   {!groups.active.length && !historyCount && <p>Role information is not available yet.</p>}
   <slot />
 </section>

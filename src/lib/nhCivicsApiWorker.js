@@ -1,5 +1,6 @@
 // Vendored from randallnl/nh-civics-api so the site can run API queries directly
 // against its bound D1/R2 resources without calling a separate Worker.
+import { stateTermStart, chamberCode } from "./voteRoleContext";
 import { ensureArticlePreviewColumns } from "./articlePreviews";
 import { ensureGradeCacheColumns } from "./gradeCache";
 import { ensureGradeVoteSelectionOverrideTable } from "./gradeVoteOverrides";
@@ -1686,7 +1687,7 @@ async function handleRepProfile(request, env) {
   const personId = await unifiedPersonIdForLegislator(env, legislator);
 
   const [voteHistory, relatedArticles, electionHistory] = await Promise.all([
-    getVoteHistoryForRep(env, legislator.employeeno, voteLimit),
+    getVoteHistoryForRep(env, legislator.employeeno, voteLimit, {term: url.searchParams.get("term"), body: url.searchParams.get("body")}),
     getArticlesForLegislator(env, legislator.personid, legislator.employeeno, 10),
     getElectionHistoryForPerson(env, personId),
   ]);
@@ -5510,7 +5511,12 @@ async function handleArticleDetail(request, env) {
 }
 
 
-async function getVoteHistoryForRep(env, employeeno, limit = 50) {
+async function getVoteHistoryForRep(env, employeeno, limit = 50, scope = {}) {
+  const term = stateTermStart(scope.term), body = chamberCode(scope.body);
+  const scopeWhere = [], scopeArgs = [];
+  if (term) { scopeWhere.push('h.sessionyear BETWEEN ? AND ?'); scopeArgs.push(term, term + 1); }
+  if (body) { scopeWhere.push('h.legislativebody = ?'); scopeArgs.push(body); }
+  const safeLimit = Math.max(1, Math.min(1000, Math.trunc(Number(limit) || 50)));
   await ensureVoteVisibilityOverridesTable(env.DB);
   await ensureGradeVoteSelectionOverrideTable(env.DB);
   const actionSql = `COALESCE(
@@ -5621,6 +5627,7 @@ async function getVoteHistoryForRep(env, employeeno, limit = 50) {
       AND gvso.legislativebody = h.legislativebody
       AND UPPER(gvso.condensedbillno) = UPPER(h.condensedbillno)
     WHERE h.employeenumber = ?
+      ${scopeWhere.length ? "AND " + scopeWhere.join(" AND ") : ""}
       AND rs.votesequencenumber IS NOT NULL
       AND TRIM(CAST(h.vote AS TEXT)) IN ('0', '1', '2', '3', '4', '5', '6', '7')
       AND COALESCE(
@@ -5632,7 +5639,7 @@ async function getVoteHistoryForRep(env, employeeno, limit = 50) {
     ORDER BY h.sessionyear DESC, h.votesequencenumber DESC
     LIMIT ?
   `)
-    .bind(employeeno, limit)
+    .bind(employeeno, ...scopeArgs, safeLimit)
     .all();
 
   return result.results || [];

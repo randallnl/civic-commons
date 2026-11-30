@@ -568,3 +568,35 @@ historical, and the canonical current-legislator flag controls current service.
 The existing state Roles card retains campaign submission controls, voting
 attendance, and detailed election results. No new profiles or data migration are
 needed.
+
+### Voting records by office and term
+
+Profiles remain a single page. The legislative voting record groups actual roll
+calls by their recorded chamber and biennium, then places current office groups
+before a collapsed previous-terms disclosure. Annual coverage stays explicit
+(e.g. “2025–2026 term · 2026 votes”). The term label describes the legislative
+biennium, not an assertion that the person served for every day of it. NH's
+[House session reference](https://gc.nh.gov/house/aboutthehouse/RDSE.pdf) and
+[Senate overview](https://gc.nh.gov/senate/about_senate/about.aspx) use these biennia.
+Districts come from matching role records; an older vote never inherits the
+person's current district. Missing or conflicting context remains unlabeled rather
+than guessed. Office disclosures link to their voting records.
+
+The complete voting-record page accepts `term` and `body` parameters and provides
+an office/term selector. API filtering happens before the result limit, so a past
+term remains reachable even when newer votes fill the initial preview. Its score,
+attendance, and votes refer to the selected record. Preview groups can link to
+older records even if those votes are beyond the initial profile result limit.
+
+The person-wide legacy alignment cache is reused only when the vote inventory
+establishes one chamber, one term, and one annual session. Otherwise, a score is
+computed from the scoped votes shown and labeled accordingly. Bill testimony is
+matched to the vote's session year to avoid mixing reused bill numbers. The
+legacy tracker (which has no year field) applies only to the latest recorded
+session; older records use their own bill testimony when available.
+
+Published local meeting votes are grouped by governing body and compatible
+service dates. Ambiguous overlapping records remain under “Service term not
+established.” Month-only term ends retain month precision. Earlier local terms
+are collapsed; candidacies do not create voting-record groups. Only published
+decisions appear. No data migration or publication of pending decisions is needed.

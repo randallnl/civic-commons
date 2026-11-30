@@ -1,6 +1,9 @@
 ---
 export const prerender = false;
 
+import { env } from "cloudflare:workers";
+import { getPersonGovernmentRoles } from "../../../lib/localGovernment.js";
+import { groupStateVotes, stateVoteInventory, canUsePersonGrade, stateTermStart, chamberCode } from "../../../lib/voteRoleContext.js";
 import BillPositionSummary from "../../../components/BillPositionSummary.astro";
 import TopNav from "../../../components/TopNav.astro";
 import SiteFooter from "../../../components/SiteFooter.astro";
@@ -16,6 +19,7 @@ import {
   isVotingAction,
   normalizeBillCode,
   representativeOnlineTestimonyAnalysis,
+  selectVotesForAlignmentGrade,
   representativeOnlineTestimonyVoteStance,
   representativeVoteImpact,
   representativeVoteStance,
@@ -23,6 +27,9 @@ import {
 } from "../../../lib/trackedBills";
 
 const { slug } = Astro.params;
+const recordParts=(Astro.url.searchParams.get('record')||'').split(':');
+const requestedTerm=stateTermStart(recordParts[1] || Astro.url.searchParams.get('term'));
+const requestedBody=chamberCode(recordParts[0] || Astro.url.searchParams.get('body'));
 
 let apiData = null;
 let trackedBills = new Map();
@@ -30,7 +37,7 @@ let billSummaries = new Map();
 let error = "";
 
 try {
-  apiData = await getRepresentative(slug, { voteLimit: 500 });
+  apiData = await getRepresentative(slug, { voteLimit: 1000, term:requestedTerm||"", body:requestedBody });
 } catch (loadError) {
   error = loadError?.message || "Unable to load representative.";
 }
@@ -44,6 +51,7 @@ try {
   console.error(loadError?.message || "Unable to load tracked bill data.");
 }
 
+billSummaries = new Map(billSummaries);
 const representative = apiData?.representative || null;
 const showAlignmentRating = Number(
   representative?.show_alignment_rating ?? representative?.showAlignmentRating ?? 1,
@@ -62,7 +70,16 @@ const townsRepresented = locationLabel(representative || {});
 const countiesRepresented = listText(
   representative?.countiesRepresented || representative?.counties_represented
 );
-let votes = (apiData?.voteHistory || []).map((vote) =>
+let governmentProfile=null, inventory=[];
+try { if(representative?.personId) governmentProfile=await getPersonGovernmentRoles(env.d1_db,representative.personId); if(representative) inventory=await stateVoteInventory(env.d1_db,representative); }
+catch(loadError) { console.error('Unable to establish voting role context',loadError); }
+const groups=groupStateVotes(governmentProfile,apiData?.voteHistory||[],inventory);
+const selectedGroup=requestedTerm && requestedBody ? groups.find(g=>g.termStart===requestedTerm&&g.body===requestedBody) : groups.find(g=>g.current) || groups[0];
+const scopedCache=canUsePersonGrade(inventory,selectedGroup);
+const scoreContext=selectedGroup?`${selectedGroup.label} · ${selectedGroup.coverage}${scopedCache?'':' shown'}`:'Office and term not established';
+const sessionYears=[...new Set((selectedGroup?.votes||[]).map(v=>Number(v.sessionyear)).filter(Boolean))];
+await Promise.all(sessionYears.map(async year=>{try{const summaries=await getBillSummaries({year});for(const [code,bill] of summaries)billSummaries.set(`${year}:${code}`,bill);}catch(loadError){console.error('Unable to load session testimony',year,loadError);}}));
+let votes = (selectedGroup?.votes || []).map((vote) =>
   normalizeVote(vote, trackedBills, billSummaries),
 ).filter((vote) => isVotingAction(vote) && isKnownVote(vote));
 const trackedVoteCount = votes.filter((vote) => vote.trackedBill).length;
@@ -86,8 +103,10 @@ const voteDataSummary = buildVoteDataSummary(votes, trackedVoteCount, representa
 
 function normalizeVote(vote = {}, bills = new Map(), summaries = new Map()) {
   const billNumber = vote.condensedbillno || vote.bill_number || "";
-  const trackedBill = trackedBillForVote(bills, vote);
-  const billSummary = summaries.get(normalizeBillCode(billNumber));
+  const trackerYear=Math.max(0,...inventory.map(v=>Number(v.sessionyear)||0));
+  const trackedBill = Number(vote.sessionyear)===trackerYear ? trackedBillForVote(bills, vote) : null;
+  const candidateSummary=summaries.get(`${vote.sessionyear}:${normalizeBillCode(billNumber)}`)||summaries.get(normalizeBillCode(billNumber));
+  const billSummary=candidateSummary&&Number(candidateSummary.sessionyear)===Number(vote.sessionyear)?candidateSummary:null;
 
   return {
     ...vote,
@@ -282,7 +301,8 @@ function voteAlignmentContributionFor(vote = {}) {
 }
 
 function buildVoteDataSummary(votes = [], trackedCount = 0, rep = {}) {
-  const cachedGrade = gradeFromCachedOnlineTestimony(rep);
+  const cachedGrade = scopedCache ? gradeFromCachedOnlineTestimony(rep) : null;
+  const gradeVotes = new Set(selectVotesForAlignmentGrade(votes));
   const summary = {
     total: votes.length,
     tracked: trackedCount,
@@ -320,7 +340,7 @@ function buildVoteDataSummary(votes = [], trackedCount = 0, rep = {}) {
     if (testimonyPositionForBill(vote.billSummary || {})) summary.withPublicTestimony += 1;
 
     const analysis = representativeOnlineTestimonyAnalysis(vote, vote.billSummary || {});
-    if (Number.isFinite(analysis.score)) {
+    if (gradeVotes.has(vote) && Number.isFinite(analysis.score)) {
       summary.scoredVotes += 1;
       if (analysis.alignment === "aligned") summary.scoreAligned += 1;
       if (analysis.alignment === "misaligned") summary.scoreMisaligned += 1;
@@ -465,19 +485,18 @@ function listText(value = "") {
 
               <div class="hero-meta">
                 {partyLabel && <span>{partyLabel}</span>}
-                {roleLabel && <span>{roleLabel}</span>}
-                {districtLabel && <span>{districtLabel}</span>}
+                {selectedGroup && <span>{selectedGroup.label}</span>}
                 <span>{votes.length} votes</span>
                 <span>{trackedVoteCount} tracked</span>
               </div>
 
-              {townsRepresented && (
+              {selectedGroup?.current && townsRepresented && (
                 <p class="towns-served">
                   <strong>Towns served</strong>
                   {townsRepresented}
                 </p>
               )}
-              {countiesRepresented && (
+              {selectedGroup?.current && countiesRepresented && (
                 <p class="towns-served">
                   <strong>Counties represented</strong>
                   {countiesRepresented}
@@ -485,7 +504,7 @@ function listText(value = "") {
               )}
 
               <p>
-                These are all votes currently returned for this legislator. Votes
+                Showing up to 1,000 recorded votes for the selected office and term. Votes
                 are limited to bill actions with a documented roll-call action.
                 Votes connected to the bill tracker include tracker summaries,
                 interpretations, and public testimony summary data where available.
@@ -493,9 +512,15 @@ function listText(value = "") {
             </div>
           </section>
 
+          {groups.filter(g=>g.body&&g.termStart).length>1 && <form class="role-record-picker" method="get">
+            <label for="vote-record">Office and term</label>
+            <select name="record" id="vote-record">{groups.filter(g=>g.body&&g.termStart).map(g=><option value={`${g.body}:${g.termStart}`} selected={g.key===selectedGroup?.key}>{g.label}{g.current?' · Current office':''}</option>)}</select>
+            <button type="submit">View record</button>
+          </form>}
           <section class="vote-data-summary" aria-label="Vote data summary">
             <div class="summary-intro">
               <p class="eyebrow">Vote Data Summary</p>
+              <p class="score-context"><strong>{scoreContext}</strong></p>
               <h2>
                 {showAlignmentRating ? voteDataSummary.alignmentLabel : "Vote activity summary"}
               </h2>
@@ -677,6 +702,7 @@ function listText(value = "") {
                       data-date={voteTimestamp}
                       data-bill={billCode}
                     >
+                      <p class="vote-role-context">{selectedGroup?.label} · {vote.sessionyear} session</p>
                       <div class="bill-topline">
                         <strong>
                           <a href={billDetailPath(billCode, billYear)}>
@@ -852,6 +878,11 @@ function listText(value = "") {
     font-weight: 800;
   }
 
+  .role-record-picker { display:flex;align-items:center;flex-wrap:wrap;gap:10px;background:#fff;border:1px solid #d1d5db;border-radius:8px;padding:14px;margin:18px 0; }
+  .role-record-picker label { font-weight:800; }
+  .role-record-picker select { min-width:0;max-width:100%;padding:8px;flex:1; }
+  .role-record-picker button { padding:9px 12px;background:#1f2933;color:#fff;border:0;border-radius:6px;cursor:pointer; }
+  .vote-role-context,.score-context { font-size:.82rem;color:#475569;line-height:1.5; }
   .hero {
     align-items: stretch;
     background:

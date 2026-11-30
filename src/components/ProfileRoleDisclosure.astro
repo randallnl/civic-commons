@@ -1,8 +1,9 @@
 ---
 import LocalRoleCard from './LocalRoleCard.astro';
 import RoleLevelIcon from './RoleLevelIcon.astro';
+import { stateVoteAnchor } from '../lib/voteRoleContext.js';
 import { safePublicUrl } from '../lib/localDirectory.js';
-const { entry, person, candidateOfficeContext } = Astro.props;
+const { entry, person, candidateOfficeContext, showVoteLink = false } = Astro.props;
 const { role, kind } = entry;
 const source = safePublicUrl(role.electionResultSource) || safePublicUrl(role.source) || (kind === 'state-office' ? safePublicUrl(person?.stateHouseProfileUrl) : '');
 ---
@@ -13,6 +14,7 @@ const source = safePublicUrl(role.electionResultSource) || safePublicUrl(role.so
     <span class="role-toggle" aria-hidden="true"><span class="more">+</span><span class="less">−</span></span>
   </summary>
   <div class="role-content">
+    {showVoteLink && kind.endsWith('office') && <p><a href={kind === 'state-office' ? `#${stateVoteAnchor(role.legislativebody,role.sessionYear)}` : `#local-votes-${role.id}`}>View voting record</a></p>}
     {kind.startsWith('local') ? <LocalRoleCard role={role} showPerson={false} showHeading={false} /> : <>
       {kind === 'state-office' && <>
         <p>{role.sessionYear} session · {Number(role.active) === 1 ? 'Active in this session' : 'Inactive in this session'}</p>

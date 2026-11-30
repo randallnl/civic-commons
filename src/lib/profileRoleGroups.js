@@ -1,4 +1,5 @@
 import { localCandidateGroup, localDateLabel, localRoleStatus, localToday } from './localDirectory.js';
+import { stateTermLabel } from './voteRoleContext.js';
 
 export function stateOfficeLabel(role) {
   const body = String(role.legislativebody || '').toLowerCase();
@@ -21,7 +22,7 @@ export function profileRoleGroups(profile, today = localToday()) {
   const latestSession = Math.max(0, ...stateOffices.map(r => Number(r.sessionYear) || 0));
   for (const role of stateOffices) {
     const current = Number(profile?.person?.isCurrentLegislator) === 1 && Number(role.active) === 1 && Number(role.sessionYear) === latestSession;
-    groups[current ? 'current' : 'former'].roles.push({ role, kind: 'state-office', scope: 'State', title: stateOfficeLabel(role), context: role.district ? `District ${role.district}` : '', meta: `${role.sessionYear} session`, status: current ? 'Current official' : 'Past service' });
+    groups[current ? 'current' : 'former'].roles.push({ role, kind: 'state-office', scope: 'State', title: stateOfficeLabel(role), context: role.district ? `District ${role.district}` : '', meta: `${stateTermLabel(role.sessionYear)} · ${role.sessionYear} session`, status: current ? 'Current official' : 'Past service' });
   }
   for (const role of profile?.stateCandidateRoles || []) {
     const current = role.status === 'active' && !role.electionOutcome && Number(role.electionYear) >= Number(today.slice(0, 4));

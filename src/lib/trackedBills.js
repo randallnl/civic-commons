@@ -672,12 +672,16 @@ function numericBillValue(bill = {}, keys = []) {
 }
 
 function billSummaryForVote(billSummaries = new Map(), vote = {}) {
+  if (vote.billSummary && (!vote.sessionyear || Number(vote.billSummary.sessionyear) === Number(vote.sessionyear))) return vote.billSummary;
   if (!billSummaries) return null;
 
   const code = normalizeBillCode(vote.condensedbillno || vote.bill_number || "");
   if (!code) return null;
 
-  if (typeof billSummaries.get === "function") return billSummaries.get(code) || null;
+  if (typeof billSummaries.get === "function") {
+    const summary = billSummaries.get(`${vote.sessionyear}:${code}`) || billSummaries.get(code);
+    return summary && (!vote.sessionyear || !summary.sessionyear || Number(summary.sessionyear) === Number(vote.sessionyear)) ? summary : null;
+  }
   return billSummaries[code] || billSummaries[code.toLowerCase()] || null;
 }
 
