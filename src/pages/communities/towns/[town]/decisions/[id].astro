@@ -1,0 +1,15 @@
+---
+export const prerender=false;
+import {env} from 'cloudflare:workers';
+import Layout from '../../../../../components/MeetingDecisionLayout.astro';
+import Record from '../../../../../components/MeetingDecisionRecord.astro';
+import {getPublishedDecision} from '../../../../../lib/meetingDecisions.js';
+import {getTownLocalCommunity,townCommunityPath,communityDecisionsPath} from '../../../../../lib/communityAccountability.js';
+const community=await getTownLocalCommunity(env.d1_db,Astro.params.town);
+const decisionsPath=community ? communityDecisionsPath(community.name) : '';
+let decision;
+if(!/^\d+$/.test(Astro.params.id||'')||!community)return new Response('Decision not found',{status:404});
+try{decision=await getPublishedDecision(env.d1_db,Number(Astro.params.id),community.slug);}catch(e){if(e.status===400)return new Response('Decision not found',{status:404});throw e;}
+if(!decision)return new Response('Decision not found',{status:404});
+---
+<Layout title={decision.title} canonicalPath={`${decisionsPath}/${decision.id}`}><a href={townCommunityPath(community.name)}>{community.name} community</a> · <a href={decisionsPath}>All meeting decisions</a><header><p class="eyebrow">Reviewed meeting record</p><h1>{decision.title}</h1></header><section class="panel"><Record decision={decision}/></section><p class="hint">Published {decision.createdAt.slice(0,10)}{decision.version>1?` · Updated ${decision.updatedAt.slice(0,10)}`:''}. This is a sourced summary; the linked official record provides the full context.</p><a href={`/volunteer/meeting-decisions?decisionId=${decision.id}`}>Submit a correction for review</a></Layout>

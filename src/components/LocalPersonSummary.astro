@@ -1,4 +1,5 @@
 ---
+import { townCommunityPath } from "../lib/communityAccountability.js";
 import { ExternalLink, Globe, Mail, Phone } from '@lucide/astro';
 import PersonProfileHero from './PersonProfileHero.astro';
 import ProfileResourceLinks from './ProfileResourceLinks.astro';
@@ -43,7 +44,7 @@ const status = current.length ? 'Current local official' : incoming.length ? 'In
   <aside class="hero-details" aria-label="Profile details">
     <div class="hero-details-heading"><p class="eyebrow">Details</p><h2>Local offices and candidacies</h2></div>
     <dl class="detail-list profile-detail-list">
-      <div><dt>Community</dt><dd>{communities.map(([slug, name], i) => <>{i > 0 && ', '}<a href={`/local/${slug}`}>{name}</a></>)}</dd></div>
+      <div><dt>Community</dt><dd>{communities.map(([slug, name], i) => <>{i > 0 && ', '}<a href={`${townCommunityPath(name)}#local-government`}>{name}</a></>)}</dd></div>
       {p.party && <div data-party-row><dt>Party</dt><dd>{formatCandidateParty(p.party)}</dd></div>}
       {details.map(r => <div>
         <dt>{r.electionDate ? (localCandidateGroup(r) === 'candidates' ? 'Office sought' : 'Past candidacy') : r.status === 'former' ? 'Former office' : 'Office'}</dt>

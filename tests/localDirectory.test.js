@@ -6,6 +6,7 @@ import { getLocalDirectory, getLocalPersonProfile, localCandidateGroup, localDat
 import { findLocalPersonMatches, saveLocalPerson } from "../src/lib/localPeople.js";
 import { mergePeopleSearchResults } from "../src/lib/siteSearch.js";
 import { existingPeople } from "../scripts/build_londonderry_directory_seed.mjs";
+import { getTownLocalCommunity, legacyLocalDestination, localCommunityPath, communityDecisionsPath, townCommunityPath } from "../src/lib/communityAccountability.js";
 
 const read = path => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 function fixture(t, seed = true, beforeMetadata = () => {}) {
@@ -33,6 +34,34 @@ function fixture(t, seed = true, beforeMetadata = () => {}) {
   };
   return { sqlite, db };
 }
+
+test('existing town names resolve local roles without duplicating communities or people', async t => {
+  const { sqlite, db } = fixture(t);
+  const peopleBefore = sqlite.prepare('SELECT count(*) n FROM d1_people').get().n;
+  const community = await getTownLocalCommunity(db, ' londonderry ');
+  assert.equal(community.slug, 'londonderry-nh');
+  const directory = await getLocalDirectory(db, community.slug, '2026-12-01');
+  assert.equal(directory.officeRoles.length, 10);
+  assert.equal(directory.candidateRoles.length, 7);
+  assert.equal(await getTownLocalCommunity(db, 'Concord'), null);
+  assert.equal(await getTownLocalCommunity(db, "Londonderry' OR 1=1 --"), null);
+  assert.equal(sqlite.prepare('SELECT count(*) n FROM d1_people').get().n, peopleBefore);
+});
+
+test('legacy local links preserve filters and decision IDs on the town community routes', async t => {
+  const { db } = fixture(t);
+  assert.equal(await legacyLocalDestination(db, 'londonderry-nh', '?body=school-board&view=history&q=Ron+Dunn'), '/communities/towns/Londonderry?body=school-board&view=history&q=Ron+Dunn#local-government');
+  assert.equal(await legacyLocalDestination(db, 'londonderry-nh', '?person=42&before=8', ''), '/communities/towns/Londonderry/decisions?person=42&before=8');
+  assert.equal(await legacyLocalDestination(db, 'londonderry-nh', '?source=shared', '12'), '/communities/towns/Londonderry/decisions/12?source=shared');
+  assert.equal(await legacyLocalDestination(db, 'missing'), null);
+  assert.equal(await legacyLocalDestination(db, 'londonderry-nh', '', '../../admin'), null);
+});
+
+test('community links use recorded town names and safely encode path segments', () => {
+  assert.equal(localCommunityPath({ communityName:'Londonderry', communitySlug:'londonderry-nh' }), '/communities/towns/Londonderry#local-government');
+  assert.equal(communityDecisionsPath('New London'), '/communities/towns/New%20London/decisions');
+  assert.equal(townCommunityPath('//example.org'), '/communities/towns/%2F%2Fexample.org');
+});
 
 test("pilot seed reuses four canonical identities and supplies ten officials and seven historical candidacies", async t => {
   const {sqlite,db}=fixture(t);

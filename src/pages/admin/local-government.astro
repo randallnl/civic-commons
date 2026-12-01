@@ -16,7 +16,7 @@ const selected = personId ? await env.d1_db.prepare(`SELECT id, display_name, fi
 const today = localToday();
 ---
 <html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>Manage local profiles | NH Deserves Better</title><meta name="robots" content="noindex" /></head><body><TopNav />
-<main class="page local-admin"><a href="/admin">Admin overview</a><header><p class="eyebrow">Londonderry directory</p><h1>People and local roles</h1><p>Find the person first. Then add or update their office or candidacy.</p><a href="/local/londonderry-nh">View public directory</a></header>
+<main class="page local-admin"><a href="/admin">Admin overview</a><header><p class="eyebrow">Londonderry directory</p><h1>People and local roles</h1><p>Find the person first. Then add or update their office or candidacy.</p><a href="/communities/towns/Londonderry#local-government">View public directory</a></header>
 <p id="local-status" role="status" aria-live="polite"></p>
 <section class="panel"><h2>Find a person</h2><p>Search all profiles, including state officials and candidates, before creating someone new.</p>
   <form id="person-search"><label>Full name<input name="q" type="search" minlength="2" maxlength="160" required placeholder="For example, Ron Dunn" /></label><button>Search existing profiles</button></form>

@@ -1,57 +1,8 @@
 ---
 export const prerender = false;
-import { env } from "cloudflare:workers";
-import TopNav from "../../components/TopNav.astro";
-import SiteFooter from "../../components/SiteFooter.astro";
-import LocalRoleCard from "../../components/LocalRoleCard.astro";
-import { getLocalDirectory, searchName, safePublicUrl } from "../../lib/localDirectory.js";
-const q = (Astro.url.searchParams.get("q") || "").slice(0, 120);
-const body = Astro.url.searchParams.get("body") || "";
-const view = ["all", "current", "candidates", "history"].includes(Astro.url.searchParams.get("view")) ? Astro.url.searchParams.get("view") : "all";
-let directory = null;
-let failed = false;
-try { directory = await getLocalDirectory(env.d1_db, Astro.params.community); }
-catch (error) { console.error("Unable to load local directory", error); failed = true; Astro.response.status = 503; }
-if (!directory && !failed) return new Response("Community not found", { status: 404 });
-const name = directory?.community.name || "Local government";
-const matches = role => searchName([role.name, role.aliases, role.officeTitle].join(" ")).includes(searchName(q));
-const groups = [
-  { key: "current", title: "Current officials", empty: "No current officials recorded for these filters." },
-  { key: "incoming", title: "Incoming officials", empty: "" },
-  { key: "candidates", title: "Upcoming candidates", empty: "No upcoming candidates have been verified yet." },
-  { key: "history", title: "Candidacy history", empty: "No past candidacies recorded for these filters." },
-  { key: "former", title: "Former officials", empty: "" },
-];
-const included = key => view === "all" || (view === "current" && ["current", "incoming"].includes(key)) || (view === "history" && ["history", "former"].includes(key)) || view === key;
+import { env } from 'cloudflare:workers';
+import { legacyLocalDestination } from '../../lib/communityAccountability.js';
+const destination = await legacyLocalDestination(env.d1_db, Astro.params.community, Astro.url.search);
+if (!destination) return new Response('Community or decision not found', { status: 404 });
+return Astro.redirect(destination, 301);
 ---
-<html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>{name} officials & candidates | NH Deserves Better</title><meta name="description" content={`Meet ${name}'s local officials and candidates. Explore their offices, terms, election history, and original sources.`} /><link rel="canonical" href={`https://nhdeservesbetter.com/local/${Astro.params.community}`} /><link rel="icon" href="/nhdb-logo-circle.png" /></head>
-<body><TopNav /><main class="page local-directory">
-  <a href="/communities">All communities</a>
-  <header class="local-hero"><p class="eyebrow">Local government · New Hampshire</p><h1>{name}</h1><p class="lede">Know who represents you, which offices they hold, and who has run to serve your community.</p>
-    <p class="coverage">Starting with the Town Council and School Board. Every role links to its source; election history stays separate from upcoming candidacies.</p>
-  </header>
-  <p><a href={`/local/${Astro.params.community}/decisions`}>Explore meeting decisions and recorded votes</a></p>
-  <form class="directory-filters" method="get">
-    <label>Find a person<input type="search" name="q" value={q} placeholder="Name or office" maxlength="120" /></label>
-    <label>Governing body<select name="body"><option value="">All bodies</option>{directory?.bodies.map(b => <option value={b.slug} selected={body === b.slug}>{b.name}</option>)}</select></label>
-    <label>Show<select name="view"><option value="all" selected={view === "all"}>Officials and election history</option><option value="current" selected={view === "current"}>Current and incoming officials</option><option value="candidates" selected={view === "candidates"}>Upcoming candidates</option><option value="history" selected={view === "history"}>Past elections and officials</option></select></label>
-    <button type="submit">Filter</button><a href={`/local/${Astro.params.community}`}>Clear</a>
-  </form>
-  {failed ? <p role="alert">The local directory is temporarily unavailable. Please try again shortly.</p> : <>
-    {directory.bodies.filter(b => !body || b.slug === body).map(b => <section class="body-section" id={b.slug}>
-      <header class="body-heading"><div><p class="eyebrow">{b.jurisdictionType === "school_district" ? "School district" : "Town government"}</p><h2>{b.name}</h2></div><a href={safePublicUrl(b.sourceUrl)} target="_blank" rel="noopener noreferrer">Official {b.name} website</a></header>
-      {groups.filter(g => included(g.key) && (g.empty || b[g.key].length)).map(g => {
-        const roles = b[g.key].filter(matches);
-        return <section class="role-section" aria-label={`${b.name}: ${g.title}`}><h3 class="section-title">{g.title} <span>{roles.length}</span></h3>
-          {roles.length ? <div class="directory-grid">{roles.map(role => <LocalRoleCard role={role} />)}</div> : <p class="empty">{q ? "No people match this search." : g.empty}</p>}
-        </section>;
-      })}
-    </section>)}
-    {!directory.bodies.some(b => !body || b.slug === body) && <p>No governing bodies match this filter. <a href={`/local/${Astro.params.community}`}>Clear filters</a></p>}
-    <aside class="correction"><h2>Help keep this information accurate</h2><p>Have a correction or a new source? Send it to our review team.</p><a href="/volunteer/local-government">Volunteer: submit a profile or role update</a><p><a href={`/suggest-update?pageUrl=${encodeURIComponent(Astro.url.href)}`}>Suggest an update without a volunteer account</a></p></aside>
-  </>}
-</main><SiteFooter /></body></html>
-<style>
-  input,select{box-sizing:border-box}
-  .local-directory{max-width:1160px}.local-hero{padding:38px 0 30px;border-bottom:1px solid #d9dee4}.eyebrow{font-size:.85rem;font-weight:850;text-transform:uppercase;letter-spacing:.09em;color:#775623;margin:0 0 12px}h1{font-size:clamp(2.8rem,7vw,5rem);line-height:1;margin:0}.lede{font-size:1.3rem;max-width:730px;line-height:1.6}.coverage{max-width:760px;color:#53616c;line-height:1.6}a{color:#24495d;text-underline-offset:4px}.directory-filters{display:flex;flex-wrap:wrap;align-items:end;gap:16px;margin:26px 0 46px;padding:22px;background:#f0f4f6;border-radius:16px}label{display:grid;gap:8px;font-weight:750;font-size:.95rem;flex:1;min-width:180px}input,select{font:inherit;border:1px solid #a8b3bc;border-radius:8px;padding:12px;background:white;width:100%;min-height:48px}button{font:inherit;font-weight:800;background:#1f4054;color:white;border:0;border-radius:8px;padding:13px 22px;min-height:48px;cursor:pointer}.directory-filters>a{padding:12px}.body-section{margin:0 0 56px}.body-heading{display:flex;gap:20px;align-items:end;justify-content:space-between;border-bottom:2px solid #29495b;padding-bottom:18px}h2{font-size:2.1rem;line-height:1.1;margin:0}.section-title{font-size:1.3rem;margin:28px 0 16px}.section-title span{color:#63717c;font-weight:500;margin-left:8px}.directory-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.empty{padding:20px;border:1px dashed #aeb9c2;border-radius:12px;color:#53616c}.correction{padding:28px;background:#eef3f4;border-radius:18px}.correction h2{font-size:1.5rem}@media(max-width:1000px){.directory-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:650px){.directory-grid{grid-template-columns:1fr}.body-heading{display:grid}.directory-filters{display:grid}h2{font-size:1.8rem}}
-</style>

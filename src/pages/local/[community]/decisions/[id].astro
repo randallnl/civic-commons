@@ -1,12 +1,8 @@
 ---
-export const prerender=false;
-import {env} from 'cloudflare:workers';
-import Layout from '../../../../components/MeetingDecisionLayout.astro';
-import Record from '../../../../components/MeetingDecisionRecord.astro';
-import {getPublishedDecision} from '../../../../lib/meetingDecisions.js';
-let decision;
-if(!/^\d+$/.test(Astro.params.id||'')||Astro.params.community!=='londonderry-nh')return new Response('Decision not found',{status:404});
-try{decision=await getPublishedDecision(env.d1_db,Number(Astro.params.id),Astro.params.community);}catch(e){if(e.status===400)return new Response('Decision not found',{status:404});throw e;}
-if(!decision)return new Response('Decision not found',{status:404});
+export const prerender = false;
+import { env } from 'cloudflare:workers';
+import { legacyLocalDestination } from '../../../../lib/communityAccountability.js';
+const destination = await legacyLocalDestination(env.d1_db, Astro.params.community, Astro.url.search, Astro.params.id);
+if (!destination) return new Response('Community or decision not found', { status: 404 });
+return Astro.redirect(destination, 301);
 ---
-<Layout title={decision.title}><a href="/local/londonderry-nh/decisions">All Londonderry decisions</a><header><p class="eyebrow">Reviewed meeting record</p><h1>{decision.title}</h1></header><section class="panel"><Record decision={decision}/></section><p class="hint">Published {decision.createdAt.slice(0,10)}{decision.version>1?` · Updated ${decision.updatedAt.slice(0,10)}`:''}. This is a sourced summary; the linked official record provides the full context.</p><a href={`/volunteer/meeting-decisions?decisionId=${decision.id}`}>Submit a correction for review</a></Layout>

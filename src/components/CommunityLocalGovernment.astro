@@ -1,0 +1,59 @@
+---
+import { townCommunityPath, communityDecisionsPath } from "../lib/communityAccountability.js";
+import LocalRoleCard from "./LocalRoleCard.astro";
+import { searchName, safePublicUrl } from "../lib/localDirectory.js";
+const { directory = null, failed = false } = Astro.props;
+const q = (Astro.url.searchParams.get("q") || "").slice(0, 120);
+const body = Astro.url.searchParams.get("body") || "";
+const view = ["all", "current", "candidates", "history"].includes(Astro.url.searchParams.get("view")) ? Astro.url.searchParams.get("view") : "all";
+const basePath = townCommunityPath(directory?.community.name || Astro.params.town);
+const matches = role => searchName([role.name, role.aliases, role.officeTitle].join(" ")).includes(searchName(q));
+const groups = [
+  { key: "current", title: "Current officials", empty: "No current officials recorded for these filters." },
+  { key: "incoming", title: "Incoming officials", empty: "" },
+  { key: "candidates", title: "Upcoming candidates", empty: "No upcoming candidates have been verified yet." },
+  { key: "history", title: "Candidacy history", empty: "No past candidacies recorded for these filters." },
+  { key: "former", title: "Former officials", empty: "" },
+];
+const included = key => view === "all" || (view === "current" && ["current", "incoming"].includes(key)) || (view === "history" && ["history", "former"].includes(key)) || view === key;
+---
+<section id="local-government" class="accountability" aria-labelledby="local-government-heading">
+  <p class="eyebrow">Local accountability</p>
+  <h2 id="local-government-heading">Local officials and candidates</h2>
+  <p class="accountability-intro">Explore local offices, terms, candidacies, and supporting sources. Profile and role updates are reviewed before publication.</p>
+  <nav class="accountability-links" aria-label="Local accountability">
+    <a href={communityDecisionsPath(directory?.community.name || Astro.params.town)}>Meeting decisions and recorded votes</a>
+    <a href="/volunteer/local-government">Help update this community</a>
+  </nav>
+  <form class="directory-filters" method="get" action={`${basePath}#local-government`}>
+    <label>Find a person<input type="search" name="q" value={q} placeholder="Name or office" maxlength="120" /></label>
+    <label>Governing body<select name="body"><option value="">All bodies</option>{directory?.bodies.map(b => <option value={b.slug} selected={body === b.slug}>{b.name}</option>)}</select></label>
+    <label>Show<select name="view"><option value="all" selected={view === "all"}>Officials and election history</option><option value="current" selected={view === "current"}>Current and incoming officials</option><option value="candidates" selected={view === "candidates"}>Upcoming candidates</option><option value="history" selected={view === "history"}>Past elections and officials</option></select></label>
+    <button type="submit">Filter</button><a href={`${basePath}#local-government`}>Clear</a>
+  </form>
+  {failed ? <p role="alert">The local directory is temporarily unavailable. Please try again shortly.</p> : <>
+    {directory.bodies.filter(b => !body || b.slug === body).map(b => <section class="body-section" id={b.slug}>
+      <header class="body-heading"><div><p class="eyebrow">{b.jurisdictionType === "school_district" ? "School district" : "Town government"}</p><h3>{b.name}</h3></div><a href={safePublicUrl(b.sourceUrl)} target="_blank" rel="noopener noreferrer">Official {b.name} website</a></header>
+      {groups.filter(g => included(g.key) && (g.empty || b[g.key].length)).map(g => {
+        const roles = b[g.key].filter(matches);
+        const Tag = ["history", "former"].includes(g.key) ? "details" : "section";
+        return <Tag open={["history", "former"].includes(g.key) && view === "history"} class="role-section" aria-label={`${b.name}: ${g.title}`}>{["history", "former"].includes(g.key) ? <summary class="section-title">{g.title} <span>{roles.length}</span></summary> : <h4 class="section-title">{g.title} <span>{roles.length}</span></h4>}
+          {roles.length ? <div class="directory-grid">{roles.map(role => <LocalRoleCard role={role} />)}</div> : <p class="empty">{q ? "No people match this search." : g.empty}</p>}
+        </Tag>;
+      })}
+    </section>)}
+    {!directory.bodies.some(b => !body || b.slug === body) && <p>No governing bodies match this filter. <a href={`${basePath}#local-government`}>Clear filters</a></p>}
+    <aside class="correction"><h2>Help keep this information accurate</h2><p>Have a correction or a new source? Send it to our review team.</p><a href="/volunteer/local-government">Volunteer: submit a profile or role update</a><p><a href={`/suggest-update?pageUrl=${encodeURIComponent(Astro.url.href)}`}>Suggest an update without a volunteer account</a></p></aside>
+  </>}
+</section>
+<style>
+  input,select{box-sizing:border-box}
+  .eyebrow{font-size:.85rem;font-weight:850;text-transform:uppercase;letter-spacing:.09em;color:#775623;margin:0 0 12px}a{color:#24495d;text-underline-offset:4px}.directory-filters{display:flex;flex-wrap:wrap;align-items:end;gap:16px;margin:26px 0 46px;padding:22px;background:#f0f4f6;border-radius:16px}label{display:grid;gap:8px;font-weight:750;font-size:.95rem;flex:1;min-width:180px}input,select{font:inherit;border:1px solid #a8b3bc;border-radius:8px;padding:12px;background:white;width:100%;min-height:48px}button{font:inherit;font-weight:800;background:#1f4054;color:white;border:0;border-radius:8px;padding:13px 22px;min-height:48px;cursor:pointer}.directory-filters>a{padding:12px}.body-section{margin:0 0 56px}.body-heading{display:flex;gap:20px;align-items:end;justify-content:space-between;border-bottom:2px solid #29495b;padding-bottom:18px}h3{font-size:1.7rem;line-height:1.1;margin:0}.section-title{font-size:1.3rem;margin:28px 0 16px}.section-title span{color:#63717c;font-weight:500;margin-left:8px}.directory-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.empty{padding:20px;border:1px dashed #aeb9c2;border-radius:12px;color:#53616c}.correction{padding:28px;background:#eef3f4;border-radius:18px}.correction h2{font-size:1.5rem}@media(max-width:1000px){.directory-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:650px){.directory-grid{grid-template-columns:1fr}.body-heading{display:grid}.directory-filters{display:grid}h3{font-size:1.5rem}}
+  .accountability { margin:28px 0; padding:24px; background:white; border:1px solid #d1d5db; border-radius:12px; scroll-margin-top:100px; }
+  .accountability h2 { font-size:1.8rem; margin:0 0 12px; }
+  .accountability-intro { color:#53616c;line-height:1.6; }
+  .accountability-links { display:flex;flex-wrap:wrap;gap:12px 24px;font-weight:750; }
+  .role-section > summary { cursor:pointer; }
+  .body-section { scroll-margin-top:100px; }
+  @media(max-width:650px){.accountability{padding:16px}.directory-filters label{min-width:0}.directory-filters{padding:16px}}
+</style>

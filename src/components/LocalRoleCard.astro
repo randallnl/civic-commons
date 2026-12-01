@@ -1,4 +1,5 @@
 ---
+import { localCommunityPath } from "../lib/communityAccountability.js";
 import { localDateLabel, localRoleStatus, safePublicUrl } from "../lib/localDirectory.js";
 const { role, showPerson = true, showHeading = true } = Astro.props;
 const termEnd = role.termEnd || role.termEndMonth;
@@ -6,7 +7,7 @@ const termEnd = role.termEnd || role.termEndMonth;
 <article class="local-role-card">
   {showHeading && <p class="role-kind">{localRoleStatus(role)}</p>}
   {showPerson && <h3><a href={`/people/${role.slug}`}>{role.name}</a></h3>}
-  {showHeading ? <p class="office"><strong>{role.officeTitle}</strong>{!showPerson && <> · <a href={`/local/${role.communitySlug}`}>{role.communityName}</a></>}</p> : <p><a href={`/local/${role.communitySlug}`}>{role.communityName}</a> · {role.governingBodyName}</p>}
+  {showHeading ? <p class="office"><strong>{role.officeTitle}</strong>{!showPerson && <> · <a href={localCommunityPath(role)}>{role.communityName}</a></>}</p> : <p><a href={localCommunityPath(role)}>{role.communityName}</a> · {role.governingBodyName}</p>}
   {role.electionDate ? <>
     <p>{role.contestName || role.electionName} · <time datetime={role.electionDate}>{localDateLabel(role.electionDate)}</time></p>
     <p>{role.seatsAvailable} {role.seatsAvailable === 1 ? "seat" : "seats"} · {role.votesReceived != null ? `${Number(role.votesReceived).toLocaleString("en-US")} votes` : "Vote total not recorded"}</p>

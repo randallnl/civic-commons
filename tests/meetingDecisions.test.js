@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
 import test from 'node:test';
-import {getDecisionTarget,getPublishedDecision,getDecisionSubmission,listPublishedDecisions,listDecisionSubmissions,submitDecision,reviewDecision,validateDecision} from '../src/lib/meetingDecisions.js';
+import {getDecisionBodies,getDecisionTarget,getPublishedDecision,getDecisionSubmission,listPublishedDecisions,listDecisionSubmissions,submitDecision,reviewDecision,validateDecision} from '../src/lib/meetingDecisions.js';
 import {createMeetingDecisionHandlers} from '../src/lib/meetingDecisionHttp.js';
 import {localRoleMergeStatements} from '../src/lib/localGovernment.js';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
@@ -21,6 +21,17 @@ function fixture(t){
 const sample={governingBodyId:1,meetingDate:'2026-11-16',meetingLabel:'Regular meeting',agendaItem:'6B, motion 1',title:'Approved library roof repair',decisionText:'Approved the roof repair as described in item 6B.',outcome:'passed',voteMethod:'roll_call',yesVotes:4,noVotes:0,abstainVotes:null,sourceKind:'approved_minutes',sourceUrl:'https://example.org/minutes.pdf',sourceLocation:'Page 4, item 6B',verifiedOn:'2026-11-30',votes:[{personId:1,vote:'yes',sourceNote:'Page 4'}]};
 async function proposal(db,{decisionId=null,proposed={},...extra}={}){const target=await getDecisionTarget(db,decisionId);const snapshot={...target.snapshot};delete snapshot.version;return {decisionId,baselineToken:target.baselineToken,proposed:{...sample,...snapshot,...proposed},note:'Checked against the official minutes.',requestKey:crypto.randomUUID(),...extra};}
 async function publish(db,options){const s=await submitDecision(db,volunteer,await proposal(db,options));return reviewDecision(db,admin,{id:s.id,decision:'approved'});}
+
+test('public town decision filters and records stay scoped to the requested community', async t => {
+ const {db,sql}=fixture(t);
+ sql.exec("INSERT INTO local_communities(slug,name,state,source_url) VALUES('other-town-nh','Other Town','NH','https://example.org'); INSERT INTO local_governing_bodies(community_id,slug,name,jurisdiction_type,source_url) VALUES(2,'council','Other Council','municipal','https://example.org');");
+ assert.deepEqual((await getDecisionBodies(db)).map(b=>b.name),['Town Council','School Board']);
+ assert.deepEqual((await getDecisionBodies(db,'other-town-nh')).map(b=>b.name),['Other Council']);
+ const published=await publish(db,{});
+ assert.equal((await listPublishedDecisions(db,{community:'other-town-nh'})).rows.length,0);
+ assert.equal(await getPublishedDecision(db,published.published_decision_id,'other-town-nh'),null);
+ assert.equal((await listPublishedDecisions(db)).rows.length,1);
+});
 
 test('meeting decisions stay private until approved; named votes reuse the canonical person',async t=>{const {db,sql}=fixture(t),p=await proposal(db),s=await submitDecision(db,volunteer,p);assert.equal((await listPublishedDecisions(db)).rows.length,0);assert.equal(sql.prepare('SELECT count(*) n FROM local_decision_votes').get().n,0);const reviewed=await reviewDecision(db,admin,{id:s.id,decision:'approved'});const d=await getPublishedDecision(db,reviewed.published_decision_id);assert.equal(d.title,sample.title);assert.equal(d.votes[0].personId,1);assert.equal(d.votes[0].slug,'shared-person');assert.equal(d.abstainVotes,null);assert.equal(sql.prepare('SELECT count(*) n FROM d1_people').get().n,2);assert.equal(sql.prepare('SELECT count(*) n FROM d1_person_legislator_roles').get().n,1);assert.equal((await listPublishedDecisions(db,{personId:1})).rows[0].personVote,'yes');});
 

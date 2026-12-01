@@ -1,4 +1,5 @@
 ---
+import { localCommunityPath } from "../../../lib/communityAccountability.js";
 export const prerender = false;
 import { env } from "cloudflare:workers";
 import TopNav from "../../../components/TopNav.astro";
@@ -15,7 +16,7 @@ const role = profile.localOfficeRoles[0] || profile.localCandidateRoles[0];
 ---
 <html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>{p.displayName} | NH Deserves Better</title><link rel="canonical" href={`https://nhdeservesbetter.com/people/${p.slug}`} /><meta name="description" content={`Local offices, candidacies, contact information, and sources for ${p.displayName}.`} /><link rel="icon" href="/nhdb-logo-circle.png" /></head>
 <body class="people-profile-page"><TopNav /><main class="page">
-  <a href={`/local/${role.communitySlug}`}>Back to {role.communityName}</a>
+  <a href={localCommunityPath(role)}>Back to {role.communityName}</a>
   <LocalPersonSummary person={p} profile={profile} />
   {canUseSourceDataTools(session) && <p><a href={`/admin/local-government?personId=${p.id}`}>Edit profile and roles</a></p>}
   <PersonGovernmentRoles profile={profile} />

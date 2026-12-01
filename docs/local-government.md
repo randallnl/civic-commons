@@ -1,5 +1,22 @@
 # Local government: Phases 1 and 2
 
+## Town community integration
+
+The public Londonderry accountability space lives at
+`/communities/towns/Londonderry#local-government`, within the existing town profile.
+The page retains state representation, districts, coverage, and community updates.
+Local officials and candidacies reuse the existing directory service and person
+profiles; historical roles are collapsed until requested. Published meeting records
+live at `/communities/towns/Londonderry/decisions` and `/decisions/:id` beneath it.
+The former `/local/londonderry-nh` routes permanently redirect, preserving filters
+and decision IDs. Volunteer and review URLs and permissions are unchanged.
+
+Town pages look up `local_communities` by the recorded NH town name. Registering a
+new town and its governing bodies enables the same embedded directory without
+creating another public town profile. Local IDs/slugs remain the stable foreign
+keys for roles and review history; no migration or data copy is required. The
+volunteer workflows remain scoped to the Londonderry pilot.
+
 Local government uses the existing `d1_people.id` identity. A person can have
 state legislative roles, state candidacies, local office roles, and local
 candidacies simultaneously. Adding a local role neither creates a person nor

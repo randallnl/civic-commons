@@ -17,7 +17,7 @@ function parse(schema,input){const result=schema.safeParse(input);if(!result.suc
 function actor(session){if(!canSubmitLocalChanges(session)||!session.email)throw new LocalGovernmentError('Your account cannot submit meeting decisions.',403);return session.email.trim().toLowerCase();}
 export function meetingKey(value){return value.normalize('NFKC').toLowerCase().replace(/\s+/g,' ').trim();}
 
-export async function getDecisionBodies(db){const r=await db.prepare(`SELECT b.id,b.name,b.slug FROM local_governing_bodies b JOIN local_communities c ON c.id=b.community_id WHERE c.slug='londonderry-nh' ORDER BY b.id`).all();return r.results;}
+export async function getDecisionBodies(db,community='londonderry-nh'){const r=await db.prepare(`SELECT b.id,b.name,b.slug FROM local_governing_bodies b JOIN local_communities c ON c.id=b.community_id WHERE c.slug=? ORDER BY b.id`).bind(community).all();return r.results;}
 export async function getDecisionPeople(db,bodyId){parse(id,bodyId);const r=await db.prepare(`SELECT DISTINCT p.id,p.display_name,p.slug FROM d1_people p JOIN d1_person_local_office_roles r ON r.person_id=p.id JOIN local_offices o ON o.id=r.office_id WHERE o.governing_body_id=? ORDER BY p.display_name COLLATE NOCASE`).bind(bodyId).all();return r.results;}
 export async function validateDecision(db,input){
  const p=parse(proposalSchema,input),today=localToday();

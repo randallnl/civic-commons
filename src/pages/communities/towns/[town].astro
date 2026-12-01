@@ -1,6 +1,9 @@
 ---
 export const prerender = false;
 
+import { env } from "cloudflare:workers";
+import { getTownLocalCommunity } from "../../../lib/communityAccountability.js";
+import { getLocalDirectory } from "../../../lib/localDirectory.js";
 import CommunityProfile from "../../../components/CommunityProfile.astro";
 import { getTownCommunity } from "../../../lib/communitiesApi";
 
@@ -17,6 +20,19 @@ try {
   meta = data.meta || {};
 } catch (loadError) {
   error = loadError?.message || "Unable to load town profile.";
+}
+
+let localDirectory = null;
+let localDirectoryError = false;
+try {
+  const localCommunity = await getTownLocalCommunity(env.d1_db, community?.name || town);
+  if (localCommunity) {
+    localDirectory = await getLocalDirectory(env.d1_db, localCommunity.slug);
+    if (!community) community = normalizeTownProfile({ name: localCommunity.name, county: localCommunity.county }, town);
+  }
+} catch (loadError) {
+  console.error("Unable to load town local government", loadError);
+  localDirectoryError = true;
 }
 
 function normalizeTownProfile(data = {}, fallbackTown = "") {
@@ -139,4 +155,4 @@ function titleCase(value = "") {
 }
 ---
 
-<CommunityProfile community={community} meta={meta} error={error} />
+<CommunityProfile community={community} meta={meta} error={error} localDirectory={localDirectory} localDirectoryError={localDirectoryError} />

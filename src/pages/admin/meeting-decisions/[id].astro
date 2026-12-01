@@ -16,7 +16,7 @@ let stale=false,current=null;
 if(s.decision_id&&['pending','needs_changes'].includes(s.status)){try{current=await getDecisionTarget(env.d1_db,s.decision_id);stale=current.baselineToken!==await baselineToken(s.base);}catch{stale=true;}}
 ---
 <Layout title="Review meeting decision" privatePage><nav class="actions"><a href="/volunteer/meeting-decisions#my-submissions">My submissions</a>{canReviewLocalChanges(session)&&<a href="/volunteer/meeting-reviews">Review queue</a>}</nav>
-<header><p class="eyebrow">{changeStatusLabels[s.status]}</p><h1>{s.proposed.title}</h1><p>Submitted {s.created_at.slice(0,10)}{reviewer?` by ${s.submitted_by}`:''}</p>{(s.published_decision_id||s.decision_id)&&<a href={`/local/londonderry-nh/decisions/${s.published_decision_id||s.decision_id}`}>View published decision</a>}</header>
+<header><p class="eyebrow">{changeStatusLabels[s.status]}</p><h1>{s.proposed.title}</h1><p>Submitted {s.created_at.slice(0,10)}{reviewer?` by ${s.submitted_by}`:''}</p>{(s.published_decision_id||s.decision_id)&&<a href={`/communities/towns/Londonderry/decisions/${s.published_decision_id||s.decision_id}`}>View published decision</a>}</header>
 <section class="panel"><h2>Note for the reviewer</h2><p class="note">{s.submitter_note}</p></section>
 {stale&&<aside class="notice" role="alert"><strong>The published decision changed after this submission.</strong><p>Request a revision so the volunteer can check their entry against the latest record. Approval is blocked.</p></aside>}
 {s.decision_id&&<details class="panel"><summary>Before this submission</summary><Record decision={s.base} people={people} bodies={bodies}/></details>}

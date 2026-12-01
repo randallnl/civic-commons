@@ -1,4 +1,6 @@
 ---
+import CommunityLocalGovernment from "./CommunityLocalGovernment.astro";
+import { townCommunityPath } from "../lib/communityAccountability.js";
 import TopNav from "./TopNav.astro";
 import SiteFooter from "./SiteFooter.astro";
 import communityPlaceholder from "../assets/community_profile_placeholder.png";
@@ -30,7 +32,7 @@ import {
   testimonyAlignmentPercentForGrade,
 } from "../lib/trackedBills";
 
-const { community, meta = {}, error = "" } = Astro.props;
+const { community, meta = {}, error = "", localDirectory = null, localDirectoryError = false } = Astro.props;
 const PROFILE_PREVIEW_LIMIT = 6;
 const DISTRICT_PREVIEW_LIMIT = 6;
 const TOWN_PREVIEW_LIMIT = 12;
@@ -470,10 +472,11 @@ try {
     <meta property="og:image:height" content="1000" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:image" content="https://nhdeservesbetter.com/nhdb-seo-image.png" />
+    {communityKind() === "town" && community?.name && <link rel="canonical" href={`https://nhdeservesbetter.com${townCommunityPath(community.name)}`} />}
     <title>{cleanText(community?.name || "Community")} | NH Deserves Better</title>
     <meta
       name="description"
-      content={`Community profile for ${community?.name || "a New Hampshire district"}.`}
+      content={localDirectory ? `Explore ${community.name} officials, candidates, meeting decisions, state representatives, and community updates.` : `Community profile for ${community?.name || "a New Hampshire district"}.`}
     />
   </head>
 
@@ -482,7 +485,7 @@ try {
     <main class="page">
       <a class="back" href="/communities">Back to communities</a>
 
-      {error ? (
+      {error && !localDirectory ? (
         <p class="status-message">{error}</p>
       ) : community ? (
         <>
@@ -510,7 +513,16 @@ try {
             </div>
           </section>
 
-          <section class="content-grid">
+          {(localDirectory || localDirectoryError) && <>
+            <nav class="community-section-nav" aria-label="Community sections">
+              <a href="#local-government">Local government</a>
+              <a href="#state-representation">State representation</a>
+              <a href="#community-coverage">Coverage and updates</a>
+            </nav>
+            <CommunityLocalGovernment directory={localDirectory} failed={localDirectoryError} />
+          </>}
+          {error && localDirectory && <p class="status-message">State representation is temporarily unavailable. Local records remain available above.</p>}
+          <section class="content-grid" id="state-representation">
             <div class="stack">
               <section class="panel">
                 <div class="section-heading split-heading">
@@ -756,7 +768,7 @@ try {
                 )}
               </section>
 
-              <section class="panel side-panel">
+              <section class="panel side-panel" id="community-coverage">
                 <div class="section-heading">
                   <p class="eyebrow">Community context</p>
                   <h2>Related Coverage and Updates</h2>
@@ -822,6 +834,10 @@ try {
 </html>
 
 <style>
+  .community-section-nav { display:flex;flex-wrap:wrap;gap:12px 24px;margin:20px 0;font-weight:800; }
+  .community-section-nav a { color:#24495d;text-underline-offset:4px; }
+  #state-representation, #community-coverage { scroll-margin-top:100px; }
+
   .back,
   a {
     color: #1f2933;

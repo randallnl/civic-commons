@@ -25,8 +25,8 @@ const currentVoteGroups=voteGroups.filter(g=>g.current), previousVoteGroups=vote
       {previousVoteGroups.length>0&&<details class="previous-terms"><summary>Previous terms and other meeting records ({previousVoteGroups.length})</summary><div>{previousVoteGroups.map(group=><LocalDecisionVoteGroup group={group}/>)}</div></details>}
       {!voteGroups.length&&<p>No individual meeting votes have been published for this person yet.</p>}
     </>}
-    {decisions.nextCursor>0&&<p>Showing the latest 100 published meeting records. <a href={`/local/londonderry-nh/decisions?person=${profile.person.id}`}>All recorded meeting votes</a></p>}
-    <p><a href="/local/londonderry-nh/decisions">Explore Londonderry meeting decisions</a></p></section>}
+    {decisions.nextCursor>0&&<p>Showing the latest 100 published meeting records. <a href={`/communities/towns/Londonderry/decisions?person=${profile.person.id}`}>All recorded meeting votes</a></p>}
+    <p><a href="/communities/towns/Londonderry/decisions">Explore Londonderry meeting decisions</a></p></section>}
 
 </section>}
 <style>.previous-terms{border-top:1px solid #e2e8f0;margin-top:18px}.previous-terms>summary{cursor:pointer;padding:14px 0;font-weight:800;font-size:.88rem}.previous-terms>div{padding-top:4px}.local-role-section{padding:24px}.local-profile-roles :global(.local-role-card){border-radius:8px;background:#f8fafc}.local-role-section a{color:#1f2933;font-weight:800}.local-profile-roles{display:grid;gap:28px;margin:30px 0}.local-profile-roles h2{font-size:1.7rem;margin:0 0 16px}.local-roles-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}@media(max-width:700px){.local-roles-grid{grid-template-columns:1fr}}</style>

@@ -40,7 +40,7 @@ if(q && !queryTooLong) {
     peopleTotal=peopleResult.value.total;
     people=peopleResult.value.people.map(p=>({...p,isFreeStateAligned:Boolean(p.isFreeStateAligned_2026||p.isFreeStater),isTpActionAligned:Boolean(p.isTpactionAligned_2026)}));
   }
-  if("londonderry".includes(q.toLowerCase())||q.toLowerCase().includes("londonderry"))communities.unshift({name:"Londonderry local government",localHref:"/local/londonderry-nh",county:"Rockingham",body:"local"});
+  if("londonderry".includes(q.toLowerCase())||q.toLowerCase().includes("londonderry"))communities.unshift({name:"Londonderry",localHref:"/communities/towns/Londonderry",county:"Rockingham",body:"local"});
 }
 const peopleDirectoryParams=new URLSearchParams({name:q,level:peopleFilters.level,role:peopleFilters.role,status:peopleFilters.status});
 const peopleDirectoryHref=`/people?${peopleDirectoryParams}`;
@@ -58,7 +58,7 @@ function communityName(community = {}) {
 }
 
 function bodyLabel(community = {}) {
-  if (community.localHref) return "Local government";
+  if (community.localHref) return "Town community · State and local government";
   const value = String(community.chamber || community.body || "").toLowerCase();
   if (value === "senate" || value === "s") return "Senate";
   if (value === "house" || value === "h") return "House";
