@@ -26,7 +26,7 @@ export function sourceEvidenceSeed(item,today){
 }
 
 export async function ownSourceEvidence(db,email,sourceItemId){
- return (await db.prepare(`SELECT e.id,e.person_id,e.community_id,e.status,p.display_name,c.name AS community_name
+ return (await db.prepare(`SELECT e.id,e.person_id,e.community_id,e.status,e.duplicate_of,p.display_name,c.name AS community_name
   FROM volunteer_evidence e JOIN d1_people p ON p.id=e.person_id
   JOIN local_communities c ON c.id=e.community_id
   WHERE e.owner=? AND e.source_item_id=? ORDER BY e.id DESC LIMIT 50`).bind(email,sourceItemId).all()).results;

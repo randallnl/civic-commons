@@ -1,0 +1,43 @@
+---
+import {safePublicUrl,localDateLabel} from '../lib/localDirectory.js';
+import {actionStages,evidenceIssues,evidencePolicies} from '../lib/volunteerEvidence.js';
+const {row,files=[]}=Astro.props,d=row.draft;
+const selected=files.filter(f=>d.attachments.includes(f.id));
+const changes=row.published?[
+ ['title','Title'],['roleKey','Office / term'],['eventDate','Event date'],['summary','Factual account'],['quote','Quotation'],
+ ['stage','Action status'],['sourceUrl','Source link'],['sourceLocation','Source location'],['capturedOn','Capture date'],
+ ['issue','Issue'],['policy','Policy action'],['context','Context'],['attachments','Supporting files'],['decisionId','Meeting decision'],
+].filter(([key])=>JSON.stringify(d[key])!==JSON.stringify(row.published[key])).map(([,label])=>label):[];
+---
+<section class="review-comparison" aria-labelledby="comparison-heading">
+ <h2 id="comparison-heading">Compare the update with its sources</h2>
+ <p class="hint">Check the original source and surrounding context. The quotation below was entered by the contributor; it still needs verification.</p>
+ {row.published&&<p class="notice">{changes.length?`Changed from the live version: ${changes.join(', ')}.`:'No public fields differ from the live version.'} The current published version is available above.</p>}
+ <div class="comparison-columns">
+  <section class="panel"><h3>Submitted account</h3><p class="hint">{row.display_name} · {d.roleLabel||'Office or term not established'}</p><h4>{d.title}</h4><p>{localDateLabel(d.eventDate)} · {actionStages[d.stage]}</p><p class="note">{d.summary}</p>
+   <p class="hint">{[evidenceIssues[d.issue],evidencePolicies[d.policy]].filter(Boolean).join(' · ')}</p>
+   {d.context&&<><h4>Impact and context</h4><p class="note">{d.context}</p><p class="hint">Analysis needs supporting evidence; policy observations do not establish affiliation.</p></>}
+   {d.reviewerNote&&<aside class="notice"><strong>Private note from contributor</strong><p class="note">{d.reviewerNote}</p></aside>}
+   <p><a href={`/volunteer/evidence/${row.id}/preview?version=${row.version}`} target="_blank" rel="noopener noreferrer">Open public-page preview</a></p>
+  </section>
+  <section class="panel"><h3>Source evidence</h3>
+   {safePublicUrl(d.sourceUrl)?<p><a class="source-link" href={safePublicUrl(d.sourceUrl)} target="_blank" rel="noopener noreferrer">Open original source ↗</a><br/><span class="hint source-address">{d.sourceUrl}</span></p>:<p class="notice">No original link supplied. Check the attached evidence and contributor’s explanation.</p>}
+   <dl><dt>Timestamp / location</dt><dd class="note">{d.sourceLocation||'Not supplied'}</dd><dt>Captured / checked</dt><dd>{localDateLabel(d.capturedOn)}</dd></dl>
+   {d.quote&&<><h4>Quotation to verify</h4><blockquote class="note">{d.quote}</blockquote></>}
+   {selected.length>0&&<><h4>Supporting files</h4>{selected.map(f=><div class="review-file"><p><a href={`/api/evidence-files/${f.id}`} target="_blank" rel="noopener noreferrer">Download {f.filename}</a></p>{f.content_type.startsWith('image/')&&<><button type="button" class="secondary source-image-preview" data-file={f.id}>Preview screenshot</button><p class="file-status" role="status"></p><img hidden alt={`Supporting screenshot: ${f.filename}`}/></>}</div>)}</>}
+   {d.decisionId&&<p><a href={`/communities/towns/${encodeURIComponent(row.community_name)}/decisions/${d.decisionId}`} target="_blank" rel="noopener noreferrer">Compare recorded meeting decision</a></p>}
+  </section>
+ </div>
+</section>
+<script>
+const urls=[];
+for(const button of document.querySelectorAll<HTMLButtonElement>('.source-image-preview'))button.addEventListener('click',async()=>{
+ const container=button.closest('.review-file'),status=container.querySelector('.file-status'),img=container.querySelector('img');
+ button.disabled=true;status.textContent='Loading private preview…';
+ try{const response=await fetch(`/api/evidence-files/${button.dataset.file}`);if(!response.ok||response.redirected||!response.headers.get('content-type')?.startsWith('image/'))throw new Error('Preview unavailable. Try the download link or sign in again.');const url=URL.createObjectURL(await response.blob());urls.push(url);img.src=url;img.hidden=false;button.hidden=true;status.textContent='';}catch(e){status.textContent=e.message;button.disabled=false;}
+});
+window.addEventListener('pagehide',()=>urls.forEach(url=>URL.revokeObjectURL(url)));
+</script>
+<style>
+.comparison-columns{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start}.comparison-columns>.panel{min-width:0;margin:0!important;padding:20px!important}.source-address{overflow-wrap:anywhere}.source-link{font-weight:800}.review-file img{display:block;max-width:100%;height:auto;border:1px solid #ccd5dc;border-radius:8px}.review-file img[hidden]{display:none}.review-file{margin-top:16px}blockquote{border-left:3px solid #397868;padding-left:16px;margin:16px 0}.comparison-columns dl{display:block!important}.comparison-columns dd{margin:4px 0 16px!important}.review-comparison{margin:24px 0}@media(max-width:760px){.comparison-columns{grid-template-columns:1fr}}
+</style>

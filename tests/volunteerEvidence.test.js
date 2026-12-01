@@ -2,13 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
-import {assignVolunteer,volunteerTowns,townCoverage,createEvidence,saveEvidence,submitEvidence,reviewEvidence,getEvidence,publishedEvidence,evidenceRoleOptions,evidenceHistory,evidenceHelp,listEvidence} from '../src/lib/volunteerEvidence.js';
+import {linkEvidenceDuplicate,unlinkEvidenceDuplicate,evidenceReviewContext,evidenceStateLabel,assignVolunteer,volunteerTowns,townCoverage,createEvidence,saveEvidence,submitEvidence,reviewEvidence,getEvidence,publishedEvidence,evidenceRoleOptions,evidenceHistory,evidenceHelp,listEvidence} from '../src/lib/volunteerEvidence.js';
 import {evidenceFileResponse,uploadEvidenceFile,boundedFileBytes,evidenceFileType,evidenceFileLimit} from '../src/lib/volunteerEvidenceFiles.js';
 import {createEvidenceHandlers} from '../src/lib/volunteerEvidenceHttp.js';
 import {localRoleMergeStatements} from '../src/lib/localGovernment.js';
 const author={email:'volunteer@example.test',role:'volunteer'},other={email:'other@example.test',role:'volunteer'},admin={email:'reviewer@example.test',role:'super_admin'};
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
-function fixture(t,{applyTownDefaults=true}={}){const sql=new DatabaseSync(':memory:');t.after(()=>sql.close());sql.exec('PRAGMA foreign_keys=ON');sql.exec(read('migrations/0003_unified_people.sql').split('-- Current legislators become people first')[0]);sql.exec('ALTER TABLE d1_people ADD COLUMN name_aliases TEXT');for(const f of ['0045_add_person_profile_bio','0048_local_government_roles','0049_local_directory_metadata','0051_local_change_review','0052_local_meeting_decisions','0053_volunteer_workspace'])sql.exec(read(`migrations/${f}.sql`));sql.exec("CREATE TABLE volunteer_reviewers(email TEXT PRIMARY KEY,name TEXT,status TEXT,role TEXT)");sql.exec(read('migrations/0054_volunteer_town_evidence.sql'));sql.exec(read('migrations/0055_source_watch.sql'));sql.exec(read('migrations/0056_source_evidence_handoff.sql'));if(applyTownDefaults)sql.exec(read('migrations/0057_town_assignment_defaults.sql'));
+function fixture(t,{applyTownDefaults=true,applyReviewWorkspace=true}={}){const sql=new DatabaseSync(':memory:');t.after(()=>sql.close());sql.exec('PRAGMA foreign_keys=ON');sql.exec(read('migrations/0003_unified_people.sql').split('-- Current legislators become people first')[0]);sql.exec('ALTER TABLE d1_people ADD COLUMN name_aliases TEXT');for(const f of ['0045_add_person_profile_bio','0048_local_government_roles','0049_local_directory_metadata','0051_local_change_review','0052_local_meeting_decisions','0053_volunteer_workspace'])sql.exec(read(`migrations/${f}.sql`));sql.exec("CREATE TABLE volunteer_reviewers(email TEXT PRIMARY KEY,name TEXT,status TEXT,role TEXT)");sql.exec(read('migrations/0054_volunteer_town_evidence.sql'));sql.exec(read('migrations/0055_source_watch.sql'));sql.exec(read('migrations/0056_source_evidence_handoff.sql'));if(applyTownDefaults)sql.exec(read('migrations/0057_town_assignment_defaults.sql'));if(applyReviewWorkspace)sql.exec(read('migrations/0058_evidence_review_workspace.sql'));
  sql.exec(`INSERT INTO volunteer_reviewers VALUES('volunteer@example.test','Volunteer','approved','volunteer'),('other@example.test','Other','approved','volunteer'),('disabled@example.test','Disabled','disabled','volunteer');
  INSERT INTO d1_people(id,display_name,slug,gc_personid,photo_url) VALUES(1,'Shared Person','shared',101,NULL),(2,'State Person','state-person',102,NULL),(3,'Merge Target','merge-target',103,NULL);
  INSERT INTO d1_person_legislator_roles(person_id,gc_personid,legislativebody,district,session_year) VALUES(1,101,'H','16',2026),(2,102,'S','14',2026);
@@ -203,4 +203,132 @@ test('migration preserves prior individual removals without turning a removed to
  assert.equal(sql.prepare('SELECT excluded FROM volunteer_person_assignments WHERE email=?').get(other.email).excluded,0);
  assert.equal((await townCoverage(db,author,1)).people[0].mine,false);
  await membership(db,other);assert.equal((await townCoverage(db,other,1)).people[0].mine,true);
+});
+
+test('reviewers compare relevant submitted evidence without exposing private drafts to contributors',async t=>{
+ const {db}=fixture(t),a=await pending(db),b=await pending(db,other);
+ const privateDraft=await draft(db,other);
+ const context=await evidenceReviewContext(db,admin,a.id);
+ assert.deepEqual(context.related.map(r=>r.id),[b.id]);
+ assert.ok(!context.related.some(r=>r.id===privateDraft.id));
+ await assert.rejects(evidenceReviewContext(db,author,a.id),{status:403});
+ await assert.rejects(evidenceReviewContext(db,other,a.id),{status:403});
+});
+
+test('duplicate linking closes only the extra submission, preserves drafts and files, and records attribution',async t=>{
+ const {db,sql,bucket}=fixture(t),kept=await pending(db,other);
+ let extra=await draft(db);
+ const file=await uploadEvidenceFile(db,bucket,author,{id:extra.id,version:extra.version,filename:'extra.png',bytes:new Uint8Array([137,80,78,71,13,10,26,10,0])});
+ extra=await saveEvidence(db,author,{id:extra.id,version:extra.version,draft:{...complete,attachments:[file.id]}});
+ extra=await submitEvidence(db,author,{id:extra.id,version:extra.version});
+ const before=extra.draft_json;
+ extra=await linkEvidenceDuplicate(db,admin,{id:extra.id,version:extra.version,targetId:kept.id,targetVersion:kept.version,note:'Same proposal at 00:42:15; keep the clearer account.'});
+ assert.equal(extra.status,'rejected');assert.equal(evidenceStateLabel(extra),'Linked duplicate');assert.equal(extra.duplicate_of,kept.id);
+ assert.equal(extra.draft_json,before);assert.equal((await getEvidence(db,other,kept.id)).version,kept.version);
+ assert.deepEqual((await listEvidence(db,admin,{queue:true})).map(r=>r.id),[kept.id]);
+ assert.equal((await evidenceHistory(db,author,extra.id))[0].duplicate_of,kept.id);
+ assert.equal((await evidenceHistory(db,author,extra.id))[0].changed_by,admin.email);
+ assert.equal((await evidenceFileResponse(db,bucket,null,file.id)).status,404);
+ assert.equal((await evidenceFileResponse(db,bucket,other,file.id)).status,404);
+ assert.equal((await evidenceFileResponse(db,bucket,admin,file.id)).status,200);
+ await assert.rejects(getEvidence(db,author,kept.id),{status:404});
+ await assert.rejects(saveEvidence(db,author,{id:extra.id,version:extra.version,draft:complete}),{status:409});
+ await assert.rejects(submitEvidence(db,author,{id:extra.id,version:extra.version}),{status:409});
+ await assert.rejects(reviewEvidence(db,admin,{id:extra.id,version:extra.version,decision:'published'}),{status:409});
+ assert.equal(sql.prepare('SELECT count(*) n FROM volunteer_evidence_files').get().n,1);
+ const published=await reviewEvidence(db,admin,{id:kept.id,version:kept.version,decision:'published'});
+ assert.equal((await publishedEvidence(db,{personId:1})).length,1);
+ assert.equal((await evidenceReviewContext(db,admin,published.id)).linked[0].id,extra.id);
+});
+
+test('duplicate links require an independent reviewer, compatible targets, and current versions',async t=>{
+ const {db}=fixture(t),a=await pending(db),b=await pending(db,other),input={id:a.id,version:a.version,targetId:b.id,targetVersion:b.version,note:'Same action and source location.'};
+ await assert.rejects(linkEvidenceDuplicate(db,author,input),{status:403});
+ await assert.rejects(linkEvidenceDuplicate(db,{...author,role:'super_admin'},input),{status:403});
+ await assert.rejects(linkEvidenceDuplicate(db,admin,{...input,note:' '}),{status:400});
+ await assert.rejects(linkEvidenceDuplicate(db,admin,{...input,targetId:a.id}),{status:400});
+ await assert.rejects(linkEvidenceDuplicate(db,admin,{...input,version:a.version-1}),{status:409});
+ await assert.rejects(linkEvidenceDuplicate(db,admin,{...input,targetVersion:b.version-1}),{status:409});
+ await assert.rejects(linkEvidenceDuplicate(db,admin,{...input,targetId:99999}),{status:409});
+ const privateDraft=await draft(db,other);
+ await assert.rejects(linkEvidenceDuplicate(db,admin,{...input,targetId:privateDraft.id,targetVersion:privateDraft.version}),{status:409});
+ await assignVolunteer(db,admin,{communityId:1,email:other.email,personId:2});
+ let different=await createEvidence(db,other,{communityId:1,personId:2,requestKey:crypto.randomUUID()});
+ different=await saveEvidence(db,other,{id:different.id,version:different.version,draft:{...complete,roleKey:'state-office:2'}});
+ different=await submitEvidence(db,other,{id:different.id,version:different.version});
+ await assert.rejects(linkEvidenceDuplicate(db,admin,{...input,targetId:different.id,targetVersion:different.version}),{status:409});
+ assert.equal((await getEvidence(db,author,a.id)).status,'pending');
+});
+
+test('duplicate chains, cycles, and closing an already published version are rejected',async t=>{
+ const {db}=fixture(t),a=await pending(db),b=await pending(db,other),c=await pending(db,other);
+ const linked=await linkEvidenceDuplicate(db,admin,{id:a.id,version:a.version,targetId:b.id,targetVersion:b.version,note:'Same recorded action.'});
+ await assert.rejects(linkEvidenceDuplicate(db,admin,{id:b.id,version:b.version,targetId:c.id,targetVersion:c.version,note:'Would make a chain.'}),{status:409});
+ await assert.rejects(linkEvidenceDuplicate(db,admin,{id:c.id,version:c.version,targetId:linked.id,targetVersion:linked.version,note:'Would point at a duplicate.'}),{status:409});
+ await assert.rejects(linkEvidenceDuplicate(db,admin,{id:b.id,version:b.version,targetId:linked.id,targetVersion:linked.version,note:'Would create a cycle.'}),{status:409});
+ let pub=await reviewEvidence(db,admin,{id:c.id,version:c.version,decision:'published'});
+ pub=await saveEvidence(db,other,{id:pub.id,version:pub.version,draft:complete});
+ pub=await submitEvidence(db,other,{id:pub.id,version:pub.version});
+ await assert.rejects(linkEvidenceDuplicate(db,admin,{id:pub.id,version:pub.version,targetId:b.id,targetVersion:b.version,note:'Must not remove published content.'}),{status:409});
+ assert.equal((await publishedEvidence(db,{personId:1})).length,1);
+});
+
+test('removing a mistaken duplicate link requires a reason and returns the author to corrections',async t=>{
+ const {db}=fixture(t),a=await pending(db),b=await pending(db,other);
+ let e=await linkEvidenceDuplicate(db,admin,{id:a.id,version:a.version,targetId:b.id,targetVersion:b.version,note:'Initially thought to be the same action.'});
+ await assert.rejects(unlinkEvidenceDuplicate(db,author,{id:e.id,version:e.version,note:'Please reopen.'}),{status:403});
+ await assert.rejects(unlinkEvidenceDuplicate(db,admin,{id:e.id,version:e.version,note:''}),{status:400});
+ await assert.rejects(unlinkEvidenceDuplicate(db,admin,{id:e.id,version:e.version-1,note:'Please reopen.'}),{status:409});
+ e=await unlinkEvidenceDuplicate(db,admin,{id:e.id,version:e.version,note:'Different agenda item. Clarify its timestamp before resubmitting.'});
+ assert.equal(e.status,'needs_changes');assert.equal(e.duplicate_of,null);
+ assert.match(e.review_note,/Clarify/);
+ e=await saveEvidence(db,author,{id:e.id,version:e.version,draft:{...complete,sourceLocation:'00:55:00'}});
+ e=await submitEvidence(db,author,{id:e.id,version:e.version});
+ e=await reviewEvidence(db,admin,{id:e.id,version:e.version,decision:'published'});
+ assert.equal(e.status,'published');
+ const history=await evidenceHistory(db,author,e.id);
+ assert.ok(history.some(h=>h.duplicate_of===b.id));assert.ok(history.some(h=>h.status==='needs_changes'&&h.duplicate_of===null));
+});
+
+test('specific correction areas survive draft saves and history but never enter the published account',async t=>{
+ const {db}=fixture(t);let e=await pending(db);
+ await assert.rejects(reviewEvidence(db,admin,{id:e.id,version:e.version,decision:'needs_changes',fields:['role'],note:''}),{status:400});
+ await assert.rejects(reviewEvidence(db,admin,{id:e.id,version:e.version,decision:'needs_changes',fields:['affiliation'],note:'Invalid correction category.'}),{status:400});
+ e=await reviewEvidence(db,admin,{id:e.id,version:e.version,decision:'needs_changes',fields:['location','account','location'],note:'Include the preceding exchange and distinguish the proposal from an adopted decision.'});
+ assert.deepEqual(e.reviewFields,['location','account']);
+ e=await saveEvidence(db,author,{id:e.id,version:e.version,draft:{...complete,sourceLocation:'00:40:00–00:44:00'}});
+ assert.deepEqual(e.reviewFields,['location','account']);
+ e=await submitEvidence(db,author,{id:e.id,version:e.version});
+ assert.deepEqual(e.reviewFields,[]);assert.equal(e.review_note,'');
+ e=await reviewEvidence(db,admin,{id:e.id,version:e.version,decision:'published',note:'Confirmed the source and context.'});
+ const published=(await publishedEvidence(db,{personId:1}))[0];
+ assert.ok(!JSON.stringify(published).includes('reviewFields'));assert.ok(!JSON.stringify(published).includes('Confirmed the source'));
+ assert.ok((await evidenceHistory(db,author,e.id)).some(h=>h.review_fields_json==='["location","account"]'));
+});
+
+test('duplicate HTTP actions share authorization and optimistic version checks',async t=>{
+ const {db}=fixture(t),a=await pending(db),b=await pending(db,other);
+ const handlers=createEvidenceHandlers({requireAdmin:async()=>({ok:true,session:admin}),getDb:()=>db});
+ const post=body=>handlers.POST({request:new Request('https://site.test/api/admin/volunteer-evidence',{method:'POST',headers:{origin:'https://site.test','Content-Type':'application/json'},body:JSON.stringify(body)})});
+ const res=await post({action:'linkDuplicate',id:a.id,version:a.version,targetId:b.id,targetVersion:b.version,note:'Same action at the same timestamp.'});
+ assert.equal(res.status,200);const linked=await res.json();assert.equal(linked.duplicate_of,b.id);
+ assert.equal((await post({action:'unlinkDuplicate',id:a.id,version:a.version,note:'A stale reviewer tab cannot undo this.'})).status,409);
+ assert.equal((await post({action:'unlinkDuplicate',id:a.id,version:linked.version,note:'Review the separate agenda item.'})).status,200);
+});
+
+
+test('review migration preserves existing evidence and history and records new correction metadata',async t=>{
+ const {db,sql}=fixture(t,{applyReviewWorkspace:false});await membership(db);
+ sql.prepare("INSERT INTO volunteer_evidence(community_id,person_id,owner,request_key,status,draft_json,published_json,changed_by) VALUES(1,1,?,?,'published',?,?,?)").run(author.email,crypto.randomUUID(),JSON.stringify(complete),JSON.stringify(complete),admin.email);
+ const before=sql.prepare('SELECT draft_json,published_json,version FROM volunteer_evidence').get();
+ sql.exec(read('migrations/0058_evidence_review_workspace.sql'));
+ const row=await getEvidence(db,author,1);
+ assert.equal(row.draft_json,before.draft_json);assert.equal(row.published_json,before.published_json);assert.equal(row.version,before.version);
+ assert.equal(row.duplicate_of,null);assert.deepEqual(row.reviewFields,[]);
+ const oldHistory=await evidenceHistory(db,author,1);assert.equal(oldHistory.length,1);assert.equal(oldHistory[0].review_fields_json,'[]');
+ let edit=await saveEvidence(db,author,{id:row.id,version:row.version,draft:complete});
+ edit=await submitEvidence(db,author,{id:edit.id,version:edit.version});
+ edit=await reviewEvidence(db,admin,{id:edit.id,version:edit.version,decision:'needs_changes',fields:['source'],note:'Add a more direct original source.'});
+ const history=await evidenceHistory(db,author,1);assert.equal(history[0].review_fields_json,'["source"]');assert.equal(history.length,edit.version);
+ assert.equal((await publishedEvidence(db,{personId:1})).length,1);
 });

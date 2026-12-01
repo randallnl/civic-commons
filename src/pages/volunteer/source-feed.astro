@@ -5,6 +5,8 @@ import VolunteerNav from '../../components/VolunteerNav.astro';
 import Layout from '../../components/MeetingDecisionLayout.astro';
 import { currentAdminSession } from '../../lib/adminAuth';
 import {canSubmitLocalChanges} from '../../lib/localChangeReview.js';
+import SourceFeedCard from '../../components/SourceFeedCard.astro';
+import {getCachedArticlePreviews} from '../../lib/articlePreviews.js';
 import { sourceLink, watchSources, watchTopic } from '../../lib/watchSources.js';
 
 const session = await currentAdminSession(Astro.request);
@@ -46,6 +48,7 @@ try {
   error = 'The source feed is unavailable. Please try again later.';
   Astro.response.status = 503;
 }
+const previews=await getCachedArticlePreviews(items.slice(0,40).map(item=>item.url));
 const pageLink = n => '?'+new URLSearchParams({view:all?'all':'flagged',source:selected?.id||'',page:String(n)});
 ---
 <Layout title="Source feed" privatePage>
@@ -61,13 +64,7 @@ const pageLink = n => '?'+new URLSearchParams({view:all?'all':'flagged',source:s
     <button>Apply filters</button>
   </form>
   <section aria-label="Collected updates" class="listing">
-    {items.slice(0,40).map(item=><article>
-      <small>{watchSources.find(s=>s.id===item.source)?.name} · {item.topic || 'General update'}</small>
-      <h2><a href={item.url} rel="noreferrer">{item.title}</a></h2>
-      {item.excerpt && <p>{item.excerpt}</p>}
-      {canSubmitLocalChanges(session)&&<p><a class="button secondary" href={`/volunteer/source-feed/${item.id}`}>Create update</a></p>}
-      <small>{item.published && 'Published '+item.published.slice(0,10)+' · '}Collected {item.detected} UTC</small>
-    </article>)}
+    {items.slice(0,40).map(item=><SourceFeedCard item={item} preview={previews.get(item.url)} canCreate={canSubmitLocalChanges(session)}/>)}
     {!items.length && !error && <p class="empty">No updates match this view yet. Check source coverage below for the latest collection status.</p>}
   </section>
   <nav class="actions" aria-label="Feed pages">{page>1&&<a href={pageLink(page-1)}>Newer updates</a>}{items.length>40&&<a href={pageLink(page+1)}>Older updates</a>}</nav>
@@ -88,7 +85,6 @@ const pageLink = n => '?'+new URLSearchParams({view:all?'all':'flagged',source:s
   </details>
 </Layout>
 <style>
-  .listing article{padding:1rem 0;border-bottom:1px solid #ccd5dc;overflow-wrap:anywhere}
-  .listing h2{margin:.35rem 0;font-size:1.3rem}
+  .listing{margin-top:24px}
   ul{padding-left:1.3rem}li{margin:.65rem 0}li small{display:block;color:#53616c}
 </style>

@@ -756,8 +756,8 @@ matching across contributors or differently worded source records.
 Apply migration 0056 after 0054 and 0055 before deploying this increment. No new
 account system, review queue, file bucket, or publication mechanism is introduced.
 The broader four-increment foundation is already live; remaining editorial work
-includes reviewing the initial topic guide. General cross-submission duplicate
-linking remains separate future work.
+includes reviewing the initial topic guide. Manual cross-submission duplicate
+linking is covered by the reviewer increment below (0058).
 
 Validation: all 200 automated tests and the production build pass. Fifteen browser
 checks exercised the source-feed link, assigned-person selection, phone layout,
@@ -818,3 +818,98 @@ Validation: 206 automated tests, production build, and eight local browser check
 passed. Deployment version: `61b1fcb2-ec4e-474a-a93c-9a3c56c6658b` on both
 `nhdeservesbetter.com` and `nhciviccommons.com`. Database recovery bookmark before
 migrations: `000091ad-0000004a-00005134-bf37203d0d3f564f898c0f69b1ff61a6`.
+
+
+## Reviewer source comparison and duplicate handling (0058)
+
+The existing **Review evidence** queue now surfaces office/term, event date,
+source hostname, and whether an update revises published content. Reviewers open
+the existing submission page to compare the factual account and impact/context
+with the original source link, locator, capture date, quotation to verify, and
+selected attachments. Screenshots can be previewed through the existing private
+file endpoint; PDFs retain the existing download behavior. No third-party page
+is embedded or fetched by the review UI. Changed public fields are listed when
+reviewing a revision, and the prior published version remains available above.
+
+The same page lists up to 30 relevant submissions for the same canonical person
+and town, prioritizing matching source URLs and dates. These are human-review
+leads, not automatic duplicate decisions. Submitted/returned updates and records
+with published versions are eligible; another contributor's unsubmitted private
+draft is not suggested. Each candidate has expandable content and a full record
+link. Select the kept submission and explain the overlap to close the current
+pending, unpublished submission as a **Linked duplicate**. This preserves both
+records and their attachments, does not merge or copy content, and does not
+publish either record. The kept submission retains its existing workflow.
+
+Duplicate linking is reviewer-only and cannot be performed on the reviewer's
+own submission. Both source and target versions are checked in the same SQL
+write, along with person/town compatibility, target eligibility, and the absence
+of duplicate chains. Already-published content cannot be closed as a duplicate.
+Linked records cannot be edited, resubmitted, or published until an independent
+reviewer removes the link with a specific explanation; removal returns the
+record to **Changes requested**. Authors can see the explanation and request help
+without gaining access to another contributor's private record. Revision history
+retains link creation/removal, reviewer attribution, and the original content.
+
+Correction requests reuse the existing review action and required explanation,
+with optional areas for source, location, role, dates, factual account/quotation,
+action status, and impact/context. Areas remain visible while the author edits;
+a resubmission clears current feedback but preserves it in history. Private
+review notes, correction metadata, and duplicate relationships do not enter the
+published snapshot. Existing approval permissions, immutable source snapshots,
+public affiliation criteria, and retained published versions remain unchanged.
+
+Migration `0058_evidence_review_workspace.sql` extends the existing evidence and
+history tables and replaces their audit triggers to retain the new metadata.
+Migration 0058 was applied to production on December 1, 2026, after 0057.
+Existing submissions and revision counts were preserved.
+
+Validation: 214 automated tests, 21 browser checks, and the production build pass.
+Browser validation covers desktop/mobile source comparison, private screenshot previews, correction
+feedback, duplicate selection/closure/removal, cross-author privacy, independent
+publication, and revision history. This increment was deployed on December 1,
+2026, together with the source-feed previews described below.
+
+
+## Source-feed metadata and previews
+
+The source feed and source-to-update handoff now share compact preview cards with
+thumbnail, page title/description, configured source, content type, source domain,
+and distinct publication/collection dates. Collected title/excerpt remain
+inspectable under **Collected details**; preview metadata never overwrites source
+records, immutable evidence snapshots, or the factual account of an update.
+
+This reuses `articlePreviews.js`, the existing article-preview service, and the
+shared `link_previews` cache. Cached previews are batch-read for server rendering.
+Missing previews load as cards approach the viewport, with at most two requests
+in flight. The authenticated endpoint accepts an existing source-item ID, checks
+its URL against the configured source, and invokes the existing service. It is
+not an arbitrary URL-fetching endpoint. Unavailable previews retain the original
+card and receive a fifteen-minute retry cooldown in the existing cache; the
+fallback does not block opening sources or creating updates. Failed thumbnails
+collapse to a text card. Metadata renders as escaped text, with HTTPS-only image
+URLs, no-referrer images, and no embedded third-party scripts or players.
+
+No additional migration is required for this preview increment. The reviewer
+workspace's migration 0058 was applied before the combined production deployment
+on December 1, 2026.
+Validation: 220 automated tests and the production build pass; local browser
+checks cover cached and lazy rendering, bounded concurrency, original-source
+fallbacks, sign-in protection, untrusted metadata, mobile layout, and the existing
+create-update handoff. A read-only service check confirmed metadata retrieval
+from a configured public source.
+
+
+## Reviewer and source-preview release — December 1, 2026
+
+Deployed the reviewer workflow and source-feed previews to `nhdeservesbetter.com`
+and `nhciviccommons.com` with Worker version
+`d13080eb-f27f-415c-97b6-60de58c37e9b`. Migration 0058 was applied successfully;
+both new evidence/history fields and both updated audit triggers were verified.
+The pre-migration recovery bookmark is
+`000091ae-0000078e-00005134-f5af8b522184a9b009a5d456d6edddb3`.
+Existing counts remained 1,390 people, 3 evidence submissions, and 3 revisions.
+
+Release validation: all 220 automated tests, 40 local browser checks across the
+two increments, and the final production build passed. This release contains only
+the 19 application, migration, test, and documentation files for these increments.
