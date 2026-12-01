@@ -50,5 +50,35 @@ export function organizationPositionContext(record = {}) {
     ...(term ? [{ label: 'Legislative term', value: term }] : []),
     ...(isRating && recordYear && recordYear !== period?.label ? [{ label: 'Record year', value: recordYear }] : []),
   ];
-  return { isRating, officeLabel, periodLabel, term, details };
+  return { isRating, officeLabel, periodLabel, period, term, details };
+}
+
+export function groupOrganizationPositions(records = [], currentYear = Number(new Intl.DateTimeFormat('en-US', { year: 'numeric', timeZone: 'America/New_York' }).format(new Date()))) {
+  const groups = new Map();
+  for (const endorsement of records) {
+    const context = organizationPositionContext(endorsement);
+    const electionYear = /^(?:19|20|21)\d{2}$/.test(clean(endorsement.electionYear)) ? Number(endorsement.electionYear) : null;
+    let key = 'unknown', label = 'Period not recorded', endYear = 0, type = 'unknown';
+    if (context.isRating && context.period) {
+      type = 'rating';
+      endYear = context.term ? stateTermStart(context.period.start) + 1 : context.period.end;
+      label = context.term || context.periodLabel;
+      key = `rating-${label}`;
+    } else if (!context.isRating && electionYear) {
+      type = 'election';
+      endYear = electionYear;
+      label = `${electionYear} election`;
+      key = `election-${electionYear}`;
+    }
+    if (!groups.has(key)) {
+      // Only current/upcoming periods open automatically. Historical-only
+      // profiles must not present their latest old records as current.
+      groups.set(key, { key, label, type, endYear, open: endYear >= currentYear, entries: [] });
+    }
+    groups.get(key).entries.push({ endorsement, context });
+  }
+  return [...groups.values()].sort((a, b) => b.endYear - a.endYear || a.key.localeCompare(b.key)).map(group => ({
+    ...group,
+    entries: group.entries.sort((a, b) => (b.context.period?.end || 0) - (a.context.period?.end || 0)),
+  }));
 }

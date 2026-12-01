@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { organizationPositionContext as context, scoringPeriod } from '../src/lib/organizationPositionContext.js';
+import { organizationPositionContext as context, scoringPeriod, groupOrganizationPositions } from '../src/lib/organizationPositionContext.js';
 
 test('endorsements use the recorded office and election, even when the statement mentions another office', () => {
   const result = context({ office: 'State Representative', district: 'Rockingham 16', electionYear: '2026', position: 'Endorsed', statement: 'Endorsed the Town Council chair, citing a 2025 rating.' });
@@ -65,4 +65,59 @@ test('plain election history does not establish an unrecorded term of service', 
   assert.equal(result.periodLabel, '2024 election');
   assert.equal(result.term, '');
   assert.equal(context({ position: 'Endorsed' }).periodLabel, 'Election not recorded');
+});
+
+test('groups election positions separately from ratings and combines both scoring years of a state term', () => {
+  const records = [
+    { id: 1, office: 'State Representative', position: '2025 scorecard', electionYear: '2026' },
+    { id: 2, office: 'State Representative', position: 'Endorsed', electionYear: '2026' },
+    { id: 3, office: 'State Senator', position: '2026 rating' },
+    { id: 4, office: 'Town Councilor', position: 'Endorsed', electionYear: '2026' },
+  ];
+  const groups = groupOrganizationPositions(records, 2026);
+  assert.deepEqual(groups.map(g => [g.label, g.open, g.entries.map(e => e.endorsement.id)]), [
+    ['2026 election', true, [2, 4]], ['2025–2026 term', true, [3, 1]],
+  ]);
+  assert.equal(groups[0].entries[1].context.officeLabel, 'Town Councilor');
+  assert.equal(records[0].id, 1, 'does not reorder the input');
+});
+
+test('newest groups lead and old groups collapse even when no current records exist', () => {
+  const records = [
+    { position: 'Endorsed', electionYear: '2022' },
+    { position: 'Endorsed', electionYear: '2026' },
+    { position: 'Endorsed', electionYear: '2028' },
+    { position: '2023 rating', office: 'State Representative' },
+  ];
+  const groups = groupOrganizationPositions(records, 2026);
+  assert.deepEqual(groups.map(g => [g.label, g.open]), [
+    ['2028 election', true], ['2026 election', true], ['2023–2024 term', false], ['2022 election', false],
+  ]);
+  assert.equal(groupOrganizationPositions([records[0]], 2026)[0].open, false);
+  assert.equal(groupOrganizationPositions([records[1]], 2027)[0].open, false);
+});
+
+test('unknown periods stay collapsed at the end without borrowing rating record years', () => {
+  const records = [
+    { id: 1, position: 'Scorecard rating', electionYear: '2028' },
+    { id: 2, position: 'Endorsed' },
+    { id: 3, position: 'Endorsed', electionYear: '2026' },
+    { id: 4, position: 'Endorsed', electionYear: 'Unknown' },
+  ];
+  const groups = groupOrganizationPositions(records, 2026);
+  assert.deepEqual(groups.map(g => [g.label, g.open]), [['2026 election', true], ['Period not recorded', false]]);
+  assert.deepEqual(groups[1].entries.map(e => e.endorsement.id), [1, 2, 4]);
+  assert.equal(groups.flatMap(g => g.entries).length, records.length);
+});
+
+test('local and multi-term ratings retain scoring-period groups rather than acquiring state terms', () => {
+  const groups = groupOrganizationPositions([
+    { position: '2026 rating', office: 'School Board' },
+    { position: '2024–2025 rating', office: 'State Representative' },
+    { position: '2025 rating', office: 'State Representative' },
+  ], 2026);
+  assert.deepEqual(groups.map(g => [g.label, g.open]), [
+    ['2025–2026 term', true], ['2026 scoring period', true], ['2024–2025 scoring period', false],
+  ]);
+  assert.deepEqual(groupOrganizationPositions([], 2026), []);
 });

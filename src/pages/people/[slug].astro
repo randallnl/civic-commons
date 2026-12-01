@@ -67,7 +67,7 @@ import {
 import { getApprovedCommunityUpdate } from "../../lib/communityUpdates";
 import { cleanText } from "../../lib/text";
 import { endorsementPillClass } from "../../lib/endorsementPresentation";
-import { organizationPositionContext } from "../../lib/organizationPositionContext.js";
+import { groupOrganizationPositions } from "../../lib/organizationPositionContext.js";
 import {
   endorsementsForCandidate,
   getOrganizations,
@@ -428,6 +428,8 @@ try {
 } catch (error) {
   console.error(error?.message || "Unable to load organization endorsements.");
 }
+
+const organizationPositionGroups = groupOrganizationPositions(endorsements);
 
 let campaignFinance = {
   contributors: [],
@@ -1617,54 +1619,61 @@ function uniqueTowns(towns = []) {
           </div>
 
           {endorsements.length ? (
-            <div class="endorsement-list">
-              {endorsements.map((endorsement) => {
-                const context = organizationPositionContext(endorsement);
-                return (
-                <details class="endorsement-card">
+            <div class="endorsement-groups">
+              {organizationPositionGroups.map((group) => (
+                <details class="endorsement-group" open={group.open}>
                   <summary>
-                    <span class="endorsement-media" aria-hidden="true">
-                      {endorsementOrganizationLogo(endorsement) ? (
-                        <img src={endorsementOrganizationLogo(endorsement)} alt="" loading="lazy" />
-                      ) : (
-                        <span>{endorsement.organization.name.slice(0, 1)}</span>
-                      )}
-                    </span>
-                    <span class="endorsement-topline">
-                      <strong>{endorsement.organization.name}</strong>
-                      {endorsement.position && (
-                        <span class:list={[endorsementPillClass(endorsement)]}>
-                          {endorsement.position}
-                        </span>
-                      )}
-                      <small class="endorsement-context">{context.officeLabel}</small>
-                      <small class="endorsement-context">{[context.periodLabel, context.term].filter(Boolean).join(' · ')}</small>
-                    </span>
-                    <span class="endorsement-toggle" aria-hidden="true"><span class="more">+</span><span class="less">−</span></span>
+                    <span>{group.label} <span class="inline-count">({group.entries.length})</span></span>
+                    <small>{group.type === 'election' ? 'Positions' : group.type === 'rating' ? 'Ratings' : 'Unspecified'}</small>
                   </summary>
-                  <div class="endorsement-details">
-                    {endorsement.statement && (
-                      <p class="endorsement-statement">
-                        {statementLinkSegments(endorsement.statement).map((segment) =>
-                          segment.href ? (
-                            <a href={segment.href} target="_blank" rel="noopener noreferrer">
-                              {segment.text}
-                            </a>
-                          ) : segment.text
-                        )}
-                      </p>
-                    )}
-                    <dl class="endorsement-meta">
-                      {context.details.map((detail) => (
-                        <div><dt>{detail.label}</dt><dd>{detail.value}</dd></div>
-                      ))}
-                      {endorsement.date && <div><dt>Record date</dt><dd>{formatDate(endorsement.date)}</dd></div>}
-                    </dl>
-                    <a class="endorsement-organization-link" href={organizationPath(endorsement.organization)}>View organization</a>
+                  <div class="endorsement-list">
+                    {group.entries.map(({ endorsement, context }) => (
+                      <details class="endorsement-card">
+                        <summary>
+                          <span class="endorsement-media" aria-hidden="true">
+                            {endorsementOrganizationLogo(endorsement) ? (
+                              <img src={endorsementOrganizationLogo(endorsement)} alt="" loading="lazy" />
+                            ) : (
+                              <span>{endorsement.organization.name.slice(0, 1)}</span>
+                            )}
+                          </span>
+                          <span class="endorsement-topline">
+                            <strong>{endorsement.organization.name}</strong>
+                            {endorsement.position && (
+                              <span class:list={[endorsementPillClass(endorsement)]}>
+                                {endorsement.position}
+                              </span>
+                            )}
+                            <small class="endorsement-context">{context.officeLabel}</small>
+                            <small class="endorsement-context">{[context.periodLabel, context.term].filter(Boolean).join(' · ')}</small>
+                          </span>
+                          <span class="endorsement-toggle" aria-hidden="true"><span class="more">+</span><span class="less">−</span></span>
+                        </summary>
+                        <div class="endorsement-details">
+                          {endorsement.statement && (
+                            <p class="endorsement-statement">
+                              {statementLinkSegments(endorsement.statement).map((segment) =>
+                                segment.href ? (
+                                  <a href={segment.href} target="_blank" rel="noopener noreferrer">
+                                    {segment.text}
+                                  </a>
+                                ) : segment.text
+                              )}
+                            </p>
+                          )}
+                          <dl class="endorsement-meta">
+                            {context.details.map((detail) => (
+                              <div><dt>{detail.label}</dt><dd>{detail.value}</dd></div>
+                            ))}
+                            {endorsement.date && <div><dt>Record date</dt><dd>{formatDate(endorsement.date)}</dd></div>}
+                          </dl>
+                          <a class="endorsement-organization-link" href={organizationPath(endorsement.organization)}>View organization</a>
+                        </div>
+                      </details>
+                    ))}
                   </div>
                 </details>
-                );
-              })}
+              ))}
             </div>
           ) : (
             <p class="empty">No organization positions or ratings have been published yet.</p>
@@ -3657,6 +3666,14 @@ function uniqueTowns(towns = []) {
     align-items:start;display:flex;gap:10px;justify-content:space-between;margin-bottom:12px;
   }
   .endorsements-panel .section-heading h2 { font-size:1.2rem;line-height:1.2; }
+  .endorsement-groups { display:grid;gap:12px; }
+  .endorsement-group { min-width:0; }
+  .endorsement-group + .endorsement-group { border-top:1px solid #e2e8f0;padding-top:12px; }
+  .endorsement-group > summary { cursor:pointer;color:#334155;font-size:.85rem;font-weight:800;line-height:1.5;overflow-wrap:anywhere; }
+  .endorsement-group > summary small { display:block;margin-left:15px;color:#53616c;font-size:.7rem;font-weight:600; }
+  .endorsement-group > summary:focus-visible { outline:3px solid #1d4ed8;outline-offset:3px;border-radius:3px; }
+  .endorsement-group > summary:hover { color:#1d4ed8; }
+  .endorsement-group[open] > summary { margin-bottom:9px; }
   .endorsement-list { display:grid;gap:7px; }
   .endorsement-card { background:#fff;border:1px solid #d1d5db;border-radius:8px;overflow:hidden;min-width:0; }
   .endorsement-card > summary { display:flex;align-items:center;gap:9px;padding:11px 10px;cursor:pointer;list-style:none; }
