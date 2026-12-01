@@ -1,3 +1,4 @@
+import {defineVolunteerEvidenceSchema} from "./volunteerEvidenceSchema.js";
 import { sql } from "drizzle-orm";
 import { defineLocalGovernmentSchema } from "./localGovernmentSchema.js";
 import { defineMeetingDecisionSchema } from "./meetingDecisionSchema.js";
@@ -81,6 +82,8 @@ export const {
 export const { localChangeSubmissions, localChangeReviews } = defineLocalChangeSchema(people,()=>localVolunteerTasks);
 export const {localVolunteerTasks,localTaskHelp}=defineVolunteerWorkspaceSchema(people,localChangeSubmissions);
 
+export const {volunteerCommunityMemberships,volunteerPersonAssignments,volunteerEvidence,volunteerEvidenceHistory,volunteerEvidenceFiles}=defineVolunteerEvidenceSchema(people,localCommunities);
+
 export const { localMeetingDecisions, localDecisionVotes, localDecisionSubmissions, localDecisionReviews } = defineMeetingDecisionSchema(people, localGoverningBodies);
 
 export const personLegislatorRoles = sqliteTable(
@@ -132,6 +135,7 @@ export const personCandidateRoles = sqliteTable(
     winningMarginVotes: integer("winning_margin_votes"),
     seatsAvailable: integer("seats_available"),
     electionResultSource: text("election_result_source"),
+    electionOutcome: text("election_outcome"),
     status: text("status").notNull().default("active"),
     source: text("source").notNull().default("candidates"),
     createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),

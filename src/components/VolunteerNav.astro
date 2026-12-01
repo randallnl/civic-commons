@@ -1,0 +1,10 @@
+---
+import {canReviewLocalChanges} from '../lib/localChangeReview.js';
+const {session}=Astro.props;
+---
+<nav class="actions volunteer-nav" aria-label="Volunteer workspace">
+ {session && <a href="/volunteer/source-feed">Source feed</a>}
+ <a href="/volunteer/dashboard">My town</a><a href="/volunteer/dashboard#my-work">My work</a><a href="/volunteer/issue-guide">Issue guide</a><a href="/volunteer/local-government">Profile tasks</a><a href="/volunteer/meeting-decisions">Record a decision</a><a href="/admin/profiles">State profile work</a>
+ {canReviewLocalChanges(session)&&<><a href="/volunteer/evidence?queue=1">Review evidence</a><a href="/volunteer/assignments">Town assignments</a></>}
+</nav>
+<style>.volunteer-nav{margin:20px 0;padding:16px 0;border-bottom:1px solid #ccd5dc;font-size:.9rem}</style>

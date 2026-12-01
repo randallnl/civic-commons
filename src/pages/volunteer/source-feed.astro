@@ -1,0 +1,94 @@
+---
+export const prerender = false;
+import { env } from 'cloudflare:workers';
+import VolunteerNav from '../../components/VolunteerNav.astro';
+import Layout from '../../components/MeetingDecisionLayout.astro';
+import { currentAdminSession } from '../../lib/adminAuth';
+import {canSubmitLocalChanges} from '../../lib/localChangeReview.js';
+import { sourceLink, watchSources, watchTopic } from '../../lib/watchSources.js';
+
+const session = await currentAdminSession(Astro.request);
+if (!session) return new Response(null, { status:303, headers:{Location:'/volunteer/sign-in','Cache-Control':'no-store'} });
+Astro.response.headers.set('Cache-Control','private, no-store');
+const db = env.d1_db;
+const params = Astro.url.searchParams;
+const selected = watchSources.find(s => s.id === params.get('source'));
+const all = params.get('view') === 'all';
+const page = Math.max(1,Math.min(100000,parseInt(params.get('page') || '1',10) || 1));
+let error = '', items = [], checks = [];
+try {
+  if (Astro.request.method === 'POST') {
+    if (Astro.request.headers.get('Origin') !== Astro.url.origin) return new Response('Invalid origin',{status:403});
+    const form = await Astro.request.formData();
+    const source = watchSources.find(s=>s.id === form.get('source'));
+    const value = String(form.get('url') || '').trim();
+    const title = String(form.get('title') || '').trim();
+    const url = source && /^https?:\/\//i.test(value) && value.length <= 2048 && sourceLink(source,value);
+    if (!url || !title || title.length > 240) {
+      error = 'Enter a title and a public link on the selected source’s website.';
+      Astro.response.status = 400;
+    } else {
+      const result = await db.prepare(`INSERT INTO source_watch_items(source,url,title,excerpt,topic,fingerprint)
+        VALUES(?,?,?,'',?,'manual') ON CONFLICT(source,url) DO NOTHING`)
+        .bind(source.id,url,title,watchTopic(title) || 'Volunteer flag').run();
+      return Astro.redirect('/volunteer/source-feed?view=all&source='+source.id+'&saved='+(result.meta.changes?'new':'existing'),303);
+    }
+  }
+  const where = [all ? '' : "topic <> ''", selected ? 'source = ?' : ''].filter(Boolean);
+  const query = 'SELECT * FROM source_watch_items '+(where.length?'WHERE '+where.join(' AND '):'')+
+    ' ORDER BY detected DESC,id DESC LIMIT 41 OFFSET ?';
+  [items,checks] = await Promise.all([
+    db.prepare(query).bind(...(selected?[selected.id]:[]),(page-1)*40).all().then(r=>r.results),
+    db.prepare('SELECT * FROM source_watch_checks').all().then(r=>r.results)
+  ]);
+} catch (e) {
+  console.error('Source feed unavailable',e);
+  error = 'The source feed is unavailable. Please try again later.';
+  Astro.response.status = 503;
+}
+const pageLink = n => '?'+new URLSearchParams({view:all?'all':'flagged',source:selected?.id||'',page:String(n)});
+---
+<Layout title="Source feed" privatePage>
+  <VolunteerNav session={session}/>
+  <header><p class="eyebrow">Research desk</p><h1>Source feed</h1>
+    <p>Review public updates for candidate announcements, endorsements, and canvassing notices. Check the original source before using an item as evidence.</p>
+  </header>
+  {error && <p class="notice" role="alert">{error}</p>}
+  {params.has('saved') && <p role="status">{params.get('saved')==='new'?'Link added to the feed.':'This link is already in the feed.'}</p>}
+  <form class="filters" method="get">
+    <label>Show<select name="view"><option value="flagged" selected={!all}>Flagged updates</option><option value="all" selected={all}>All updates</option></select></label>
+    <label>Source<select name="source"><option value="">All sources</option>{watchSources.map(s=><option value={s.id} selected={selected?.id===s.id}>{s.name}</option>)}</select></label>
+    <button>Apply filters</button>
+  </form>
+  <section aria-label="Collected updates" class="listing">
+    {items.slice(0,40).map(item=><article>
+      <small>{watchSources.find(s=>s.id===item.source)?.name} · {item.topic || 'General update'}</small>
+      <h2><a href={item.url} rel="noreferrer">{item.title}</a></h2>
+      {item.excerpt && <p>{item.excerpt}</p>}
+      {canSubmitLocalChanges(session)&&<p><a class="button secondary" href={`/volunteer/source-feed/${item.id}`}>Create update</a></p>}
+      <small>{item.published && 'Published '+item.published.slice(0,10)+' · '}Collected {item.detected} UTC</small>
+    </article>)}
+    {!items.length && !error && <p class="empty">No updates match this view yet. Check source coverage below for the latest collection status.</p>}
+  </section>
+  <nav class="actions" aria-label="Feed pages">{page>1&&<a href={pageLink(page-1)}>Newer updates</a>}{items.length>40&&<a href={pageLink(page+1)}>Older updates</a>}</nav>
+  <details class="panel"><summary>Source coverage ({watchSources.length})</summary>
+    <p>Each source is checked about once an hour. When a platform hides posts or blocks collection, open its link to review it and add a public update below.</p>
+    <ul>{watchSources.map(s=>{
+      const check = checks.find(c=>c.source===s.id);
+      return <li><a href={s.url} rel="noreferrer">{s.name}</a><small>{check?check.status+' · '+check.checked+' UTC':'Awaiting first check'}</small></li>;
+    })}</ul>
+  </details>
+  <details class="panel" open={Astro.response.status===400}><summary>Add a source link</summary>
+    <form method="post">
+      <label>Source<select name="source" required><option value="">Choose a source</option>{watchSources.map(s=><option value={s.id} selected={selected?.id===s.id}>{s.name}</option>)}</select></label>
+      <label>Public post or page URL<input type="url" name="url" required maxlength="2048"/></label>
+      <label>Update title<input name="title" required maxlength="240"/></label>
+      <button>Add link</button>
+    </form>
+  </details>
+</Layout>
+<style>
+  .listing article{padding:1rem 0;border-bottom:1px solid #ccd5dc;overflow-wrap:anywhere}
+  .listing h2{margin:.35rem 0;font-size:1.3rem}
+  ul{padding-left:1.3rem}li{margin:.65rem 0}li small{display:block;color:#53616c}
+</style>

@@ -1,0 +1,53 @@
+---
+export const prerender=false;
+import {env} from 'cloudflare:workers';
+import Layout from '../../../components/MeetingDecisionLayout.astro';
+import VolunteerNav from '../../../components/VolunteerNav.astro';
+import {currentAdminSession} from '../../../lib/adminAuth';
+import {volunteerActor,volunteerTowns,townCoverage,evidenceStates} from '../../../lib/volunteerEvidence.js';
+import {getSourceEvidenceItem,ownSourceEvidence} from '../../../lib/sourceEvidence.js';
+const session=await currentAdminSession(Astro.request);
+Astro.response.headers.set('Cache-Control','no-store');
+if(!session)return Astro.redirect('/volunteer/sign-in',303);
+let source,towns=[],coverage=null,existing=[];
+try{
+ const email=volunteerActor(session);
+ source=await getSourceEvidenceItem(env.d1_db,Number(Astro.params.id));
+ towns=await volunteerTowns(env.d1_db,session);
+ const townId=Number(Astro.url.searchParams.get('town'))||towns[0]?.id;
+ if(townId)coverage=await townCoverage(env.d1_db,session,townId);
+ existing=await ownSourceEvidence(env.d1_db,email,source.id);
+}catch(e){if(e.status)return new Response(e.message,{status:e.status,headers:{'Cache-Control':'no-store'}});throw e;}
+const assigned=coverage?.people.filter(p=>p.mine)||[],others=coverage?.people.filter(p=>!p.mine)||[];
+---
+<Layout title="Create an update from a source" privatePage><VolunteerNav session={session}/>
+<header><a href={`/volunteer/source-feed?view=all&source=${source.source}`}>Back to source feed</a><h1>Use this source</h1><p>Choose the person this source concerns, then document their words or actions in the existing update form.</p></header>
+<section class="panel source-reference"><p class="eyebrow">{source.sourceName} · Research lead</p><h2>{source.title}</h2>
+<p><a href={source.url} target="_blank" rel="noopener noreferrer">Open original source</a></p>
+{source.excerpt&&<details><summary>Collected excerpt — not reviewed</summary><p class="note">{source.excerpt}</p></details>}
+<p class="hint">The draft copies the link, title, and a usable publication date. Confirm the date, choose the relevant office or term, and write the factual account before submitting. No policy or affiliation label is inferred.</p></section>
+{towns.length>1&&<form method="get" class="filters"><label>Your town<select name="town">{towns.map(t=><option value={t.id} selected={coverage?.community.id===t.id}>{t.name}</option>)}</select></label><button>Open town</button></form>}
+{!towns.length&&<section class="panel"><h2>A town assignment is needed</h2><p>Ask your coordinator to assign you to a town. Your existing account and state profile workspace remain available.</p><a href="/admin/profiles">Continue state profile work</a></section>}
+{coverage&&<form id="source-draft-form" class="panel" data-source={source.id} data-town={coverage.community.id}>
+<h2>Who is this about?</h2><label>Existing person in {coverage.community.name}<select name="personId" required><option value="">Choose a person</option>
+{assigned.length>0&&<optgroup label="Assigned to you">{assigned.map(p=><option value={p.id}>{p.name} · {p.role}</option>)}</optgroup>}
+{others.length>0&&<optgroup label="Other people in this town">{others.map(p=><option value={p.id}>{p.name} · {p.role}</option>)}</optgroup>}
+</select></label><p class="hint">This uses their shared profile, including state roles. If you already started an update for this source and person, it opens your saved work.</p>
+<button disabled={!coverage.people.length}>Continue to update</button><p role="status" aria-live="polite"></p>
+</form>}
+{existing.length>0&&<section><h2>Your updates from this source</h2><div class="listing">{existing.map(e=><a href={`/volunteer/evidence/${e.id}`}><strong>{e.display_name}</strong><span>{e.community_name} · {evidenceStates[e.status]}</span></a>)}</div></section>}
+</Layout>
+<script>
+import {evidenceAction} from '../../../lib/volunteerEvidenceClient.js';
+const form=document.getElementById('source-draft-form') as HTMLFormElement;
+if(form){
+ const button=form.querySelector('button'),status=form.querySelector('[role=status]');
+ let requestKey=crypto.randomUUID();
+ form.addEventListener('change',()=>{requestKey=crypto.randomUUID();status.textContent='';});
+ form.addEventListener('submit',async event=>{
+  event.preventDefault();button.disabled=true;status.textContent='Opening your update…';
+  try{const row=await evidenceAction('create',{communityId:Number(form.dataset.town),personId:Number(new FormData(form).get('personId')),sourceItemId:Number(form.dataset.source),requestKey});location.href='/volunteer/evidence/'+row.id;}
+  catch(e){status.textContent=e.message;button.disabled=false;}
+ });
+}
+</script>

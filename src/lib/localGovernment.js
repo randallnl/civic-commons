@@ -114,7 +114,7 @@ export async function getLocalGovernmentRecords(db, resource, { communitySlug = 
 // Table detection keeps state merges working before migration 0048 is applied.
 export async function localRoleMergeStatements(db, fromPersonId, toPersonId) {
   const { results } = await db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table'
-    AND name IN ('d1_person_local_office_roles', 'd1_person_local_candidate_roles', 'local_change_submissions', 'local_decision_votes', 'local_volunteer_tasks')`).all();
+    AND name IN ('d1_person_local_office_roles', 'd1_person_local_candidate_roles', 'local_change_submissions', 'local_decision_votes', 'local_volunteer_tasks', 'volunteer_person_assignments', 'volunteer_evidence')`).all();
   const present = new Set(results.map((row) => row.name));
   const statements = [TABLES["office-role"], TABLES["candidate-role"]]
     .filter((table) => present.has(table))
@@ -134,6 +134,8 @@ export async function localRoleMergeStatements(db, fromPersonId, toPersonId) {
   if (present.has('local_volunteer_tasks')) statements.push(db.prepare(`UPDATE local_volunteer_tasks
     SET person_id=?,record_id=CASE WHEN kind='profile' THEN ? ELSE record_id END,version=version+1,updated_at=CURRENT_TIMESTAMP
     WHERE person_id=?`).bind(toPersonId,toPersonId,fromPersonId));
+  if (present.has('volunteer_person_assignments')) statements.push(db.prepare('UPDATE volunteer_person_assignments SET person_id=?,updated_at=CURRENT_TIMESTAMP WHERE person_id=?').bind(toPersonId,fromPersonId));
+  if (present.has('volunteer_evidence')) statements.push(db.prepare("UPDATE volunteer_evidence SET person_id=?,version=version+1,changed_by='system:person-merge',updated_at=CURRENT_TIMESTAMP WHERE person_id=?").bind(toPersonId,fromPersonId));
   return statements;
 }
 

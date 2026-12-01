@@ -2,6 +2,7 @@
 export const prerender=false;
 import {env} from 'cloudflare:workers';
 import Layout from '../../components/MeetingDecisionLayout.astro';
+import VolunteerNav from '../../components/VolunteerNav.astro';
 import {currentAdminSession} from '../../lib/adminAuth';
 import {canSubmitLocalChanges,canReviewLocalChanges,listLocalChanges,changeStatusLabels} from '../../lib/localChangeReview.js';
 import {workspaceOverview,taskLabels,taskStates,listTaskHelp} from '../../lib/volunteerWorkspace.js';
@@ -17,7 +18,7 @@ if(session){try{work=await workspaceOverview(env.d1_db,session);if(tab==='review
 const available=work.available.filter(t=>(!q||(t.name+' '+t.detail).toLowerCase().includes(q))&&(!kind||t.kind===kind)&&(!personId||t.personId===personId));
 const counts={available:work.available.length,mine:work.mine.filter(t=>['in_progress','submitted'].includes(t.status)).length};
 ---
-<Layout title="Volunteer workspace" privatePage><a href="/communities/towns/Londonderry#local-government">Londonderry directory</a><header><p class="eyebrow">Volunteer workspace</p><h1>Help keep Londonderry accurate</h1><p>Choose a task, check its sources, and send your update for review. You can save your work and come back anytime.</p><p class="hint">Available → In progress → Submitted for review → Published</p></header>
+<Layout title="Volunteer workspace" privatePage><VolunteerNav session={session}/><a href="/communities/towns/Londonderry#local-government">Londonderry directory</a><header><p class="eyebrow">Volunteer workspace</p><h1>Help keep Londonderry accurate</h1><p>Choose a task, check its sources, and send your update for review. You can save your work and come back anytime.</p><p class="hint">Available → In progress → Submitted for review → Published</p></header>
 {!session?<section class="panel"><h2>Sign in to your workspace</h2><p>Use your approved volunteer account to claim tasks and save drafts.</p><a class="button" href="/volunteer/sign-in">Volunteer sign in</a><p>New here? <a href="/volunteer-reviewers">Apply to volunteer</a>.</p></section>:<>
 <nav class="actions" aria-label="Volunteer workspace"><a href="?tab=available" aria-current={tab==='available'?'page':undefined}>Available tasks ({counts.available})</a><a href="?tab=mine" aria-current={tab==='mine'?'page':undefined}>My work ({counts.mine} active)</a>{reviewer&&<><a href="?tab=review" aria-current={tab==='review'?'page':undefined}>Needs review</a><a href="?tab=help" aria-current={tab==='help'?'page':undefined}>Help requests</a></>}<a href="/volunteer/meeting-decisions">Meeting decisions</a></nav>
 {error?<p class="notice" role="alert">{error}</p>:tab==='available'?<>

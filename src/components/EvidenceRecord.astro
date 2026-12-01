@@ -1,0 +1,20 @@
+---
+import {evidenceKinds,evidenceIssues,evidencePolicies,actionStages} from '../lib/volunteerEvidence.js';
+import {safePublicUrl,localDateLabel} from '../lib/localDirectory.js';
+const {entry,personName='',communityName='',publishedAt=''}=Astro.props;
+---
+<article class="evidence-record">
+ <p class="context">{personName} · {entry.roleLabel||'Office or term not established'}</p>
+ <h3>{entry.title||'Untitled update'}</h3><p class="context">{localDateLabel(entry.eventDate)} · {evidenceKinds[entry.kind]} · {actionStages[entry.stage]}</p>
+ <p class="text">{entry.summary}</p>
+ {entry.quote&&<blockquote>{entry.quote}</blockquote>}
+ <p class="topics">{[evidenceIssues[entry.issue],evidencePolicies[entry.policy]].filter(Boolean).join(' · ')}</p>
+ <details><summary>Sources and context</summary>
+  <p>{safePublicUrl(entry.sourceUrl)?<a href={safePublicUrl(entry.sourceUrl)} target="_blank" rel="noopener noreferrer">Open original source</a>:'Original source link unavailable — see supporting files'} · {entry.sourceLocation}</p>
+  <p>Source captured or checked {localDateLabel(entry.capturedOn)}{publishedAt&&` · Published ${localDateLabel(publishedAt.slice(0,10))}`}</p>
+  {entry.attachments?.map((id,i)=><p><a href={`/api/evidence-files/${id}`}>Download supporting file {i+1}</a></p>)}
+  {entry.context&&<><h4>Community impact and context</h4><p class="text">{entry.context}</p><p class="context">This section provides reviewed context and analysis; it is separate from the source quotation and recorded action.</p></>}
+  {entry.decisionId&&communityName&&<p><a href={`/communities/towns/${encodeURIComponent(communityName)}/decisions/${entry.decisionId}`}>Related published meeting decision</a></p>}
+ </details>
+</article>
+<style>.evidence-record{padding:20px;border:1px solid #ccd5dc;border-radius:10px;margin:16px 0;background:white;color:#20313e}.evidence-record h3{margin:8px 0;font-size:1.15rem}.evidence-record p{line-height:1.6}.context,.topics{font-size:.85rem;color:#53616c}.text,blockquote{white-space:pre-wrap;overflow-wrap:anywhere}blockquote{border-left:3px solid #397868;padding-left:16px;margin:16px 0}summary{cursor:pointer;font-weight:750}a{color:#24495d;text-underline-offset:3px}</style>

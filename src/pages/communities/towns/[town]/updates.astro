@@ -1,0 +1,10 @@
+---
+export const prerender=false;
+import {env} from 'cloudflare:workers';
+import Layout from '../../../../components/MeetingDecisionLayout.astro';
+import EvidenceRecord from '../../../../components/EvidenceRecord.astro';
+import {publishedEvidence,evidenceIssues} from '../../../../lib/volunteerEvidence.js';
+const community=await env.d1_db.prepare('SELECT id,name FROM local_communities WHERE name=? COLLATE NOCASE').bind(Astro.params.town).first();if(!community)return new Response('Community not found',{status:404});
+const issue=Astro.url.searchParams.get('issue')||'';let rows;try{rows=await publishedEvidence(env.d1_db,{communityId:community.id,issue,before:Number(Astro.url.searchParams.get('before')||0)});}catch(e){if(e.status)return new Response(e.message,{status:e.status});throw e;}
+---
+<Layout title={`${community.name}: documented updates`} canonicalPath={`/communities/towns/${encodeURIComponent(community.name)}/updates`}><a href={`/communities/towns/${encodeURIComponent(community.name)}#local-government`}>Back to {community.name}</a><h1>Documented actions and comments</h1><p>Reviewed source records for this community. Statements, proposals, and adopted actions remain distinct. Policy observations do not determine organization-affiliation labels.</p><form method="get" class="filters"><label>Issue<select name="issue"><option value="">All issues</option>{Object.entries(evidenceIssues).map(([k,v])=><option value={k} selected={issue===k}>{v}</option>)}</select></label><button>Filter</button></form>{rows.slice(0,20).map(r=><><a href={`/people/${r.slug}`}>{r.display_name} — shared profile</a><EvidenceRecord entry={r.evidence} personName={r.display_name} communityName={r.community_name} publishedAt={r.published_at}/></>)}{!rows.length&&<p>No published updates match yet.</p>}{rows.length>20&&<a href={`?issue=${encodeURIComponent(issue)}&before=${rows[19].id}`}>Older entries</a>}<p><a href="/volunteer/dashboard">Volunteer: add a sourced update</a> · <a href="/volunteer/issue-guide">How these records are documented</a></p></Layout>

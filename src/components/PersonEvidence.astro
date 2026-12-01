@@ -1,0 +1,9 @@
+---
+import {env} from 'cloudflare:workers';
+import {publishedEvidence} from '../lib/volunteerEvidence.js';
+import EvidenceRecord from './EvidenceRecord.astro';
+const {personId}=Astro.props;let rows=[],failed=false;
+if(personId)try{rows=await publishedEvidence(env.d1_db,{personId});}catch(e){console.error('Published person evidence unavailable',e);failed=true;}
+---
+{rows.length>0&&<section id="documented-updates"><h2>Documented actions and comments</h2><p>Reviewed source records, labeled by office and date. Policy topics do not establish organization affiliation.</p>{rows.slice(0,3).map(r=><EvidenceRecord entry={r.evidence} personName={r.display_name} communityName={r.community_name} publishedAt={r.published_at}/>)}<a href={`/people/${Astro.params.slug}/updates`}>All documented updates</a></section>}
+{failed&&<p>Documented updates are temporarily unavailable.</p>}

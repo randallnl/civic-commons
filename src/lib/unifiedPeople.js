@@ -104,6 +104,7 @@ export async function ensureUnifiedPeopleTables(db = adminDb()) {
         winning_margin_votes INTEGER,
         seats_available INTEGER,
         election_result_source TEXT,
+        election_outcome TEXT,
         status TEXT NOT NULL DEFAULT 'active',
         source TEXT NOT NULL DEFAULT 'candidates',
         created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -112,6 +113,8 @@ export async function ensureUnifiedPeopleTables(db = adminDb()) {
       )`,
     )
     .run();
+
+  await ensureColumn(db, "d1_person_candidate_roles", "election_outcome", "TEXT");
 
   await db
     .prepare(

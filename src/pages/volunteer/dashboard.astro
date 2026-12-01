@@ -1,0 +1,40 @@
+---
+export const prerender=false;
+import {env} from 'cloudflare:workers';
+import Layout from '../../components/MeetingDecisionLayout.astro';
+import VolunteerNav from '../../components/VolunteerNav.astro';
+import {currentAdminSession} from '../../lib/adminAuth';
+import {volunteerActor,volunteerTowns,townCoverage,listEvidence,evidenceStates} from '../../lib/volunteerEvidence.js';
+import {canReviewLocalChanges} from '../../lib/localChangeReview.js';
+import {workspaceOverview,taskLabels,taskStates} from '../../lib/volunteerWorkspace.js';
+import {safePublicUrl} from '../../lib/localDirectory.js';
+import profileIcon from '../../assets/profile icon.png';
+const session=await currentAdminSession(Astro.request);Astro.response.headers.set('Cache-Control','no-store');if(!session)return Astro.redirect('/volunteer/sign-in',303);
+let towns=[],coverage=null,mine=[],tasks=[],error='';
+try{volunteerActor(session);towns=await volunteerTowns(env.d1_db,session);const selected=Number(Astro.url.searchParams.get('town'))||towns[0]?.id;if(selected)coverage=await townCoverage(env.d1_db,session,selected);mine=await listEvidence(env.d1_db,session);tasks=(await workspaceOverview(env.d1_db,session)).mine.filter(t=>['in_progress','submitted'].includes(t.status));}catch(e){console.error('Volunteer dashboard unavailable',e);if(e.status===403)return new Response(e.message,{status:403});error='Town work could not be loaded. Your existing profile tasks and state workspace remain available.';Astro.response.status=503;}
+const showAll=Astro.url.searchParams.get('coverage')==='all',people=coverage?.people.filter(p=>showAll||p.mine)||[];
+---
+<Layout title="Volunteer Dashboard" privatePage><VolunteerNav session={session}/>
+<header class="dashboard-header">
+<h1>Volunteer Dashboard</h1>
+{coverage&&<p class="dashboard-town">{coverage.community.name}</p>}
+<p>Follow your assigned people, save useful sources, and send updates for review.</p>
+<p class="hint dashboard-account">Signed in as {session.email}</p>
+</header>
+{error&&<p role="alert" class="notice">{error}</p>}
+{towns.length>1&&<form method="get" class="filters"><label>Your town<select name="town">{towns.map(t=><option value={t.id} selected={coverage?.community.id===t.id}>{t.name}</option>)}</select></label><button>Open town</button></form>}
+{!error&&!towns.length&&<section class="panel"><h2>No town assigned yet</h2><p>Your existing volunteer account works here. Ask your coordinator to assign a town. Its roster will be included automatically.</p><a href="/admin/profiles">Continue state profile work</a></section>}
+{coverage&&<div class="dashboard-grid"><section><div class="actions"><h2>{showAll?'Town coverage':'People assigned to you'}</h2><a href={`?town=${coverage.community.id}&coverage=${showAll?'mine':'all'}`}>{showAll?'My people':'View full town roster'}</a></div>
+<p class="hint">Your town assignment includes everyone on the roster, except individual exclusions. New people are included automatically.</p>
+{!people.length&&<p class="empty">No people are currently assigned to you in this town. View the full roster to see coverage and any exclusions.</p>}
+<div class="people-grid">{people.map(p=><article class="panel person"><div class="person-heading"><img src={safePublicUrl(p.photoUrl)||profileIcon.src} alt="" width="64" height="80" loading="lazy"/><div><h3><a href={`/people/${p.slug}`}>{p.name}</a></h3><p>{p.role}</p></div></div><p class="hint">{p.assignments.length?p.assignments.map(a=>`${a.name||'Assigned volunteer'} (${a.inherited?'town coverage':a.responsibility})`).join(' · '):'Unassigned — coverage needed'}</p>{p.excludedForMe&&<p class="hint">Excluded from your assigned coverage. You can still help with an update.</p>}<div class="actions"><button class="add-evidence" data-person={p.id} data-town={coverage.community.id}>Add update</button><a href={p.hasLocalRole?`/volunteer/local-government?personId=${p.id}`:'/admin/profiles'}>Profile and role tasks</a></div><p role="status"></p></article>)}</div>
+</section>
+<aside><details class="panel"><summary>Official town sources</summary>{coverage.directory.bodies.map(b=><p><a href={safePublicUrl(b.sourceUrl)} target="_blank" rel="noopener noreferrer">{b.name}: agendas, minutes, and recordings</a></p>)}<a href={`/communities/towns/${encodeURIComponent(coverage.community.name)}#local-government`}>Open community page</a></details>
+<h2>Quick help</h2><p>Capture what the source establishes. A timestamp or screenshot is a useful start; you do not need to write a policy analysis.</p><p>Use “Request help” in a saved update or profile task. Replies stay with your work.</p><p><a href="/volunteer/issue-guide">What should I document?</a></p>{canReviewLocalChanges(session)&&<p><a href="/volunteer/assignments">Assign existing volunteers to this town</a></p>}</aside></div>}
+<section id="my-work"><h2>My work</h2><p>Drafts, reviewer feedback, help replies, and publication confirmations.</p><div class="listing">{mine.slice(0,50).map(e=><a href={`/volunteer/evidence/${e.id}`}><strong>{e.display_name} · {e.title||'Untitled update'}</strong><span>{evidenceStates[e.status]} · {e.community_name}</span>{e.review_note&&<span>{e.review_note}</span>}{e.help_answer&&<span>Help reply: {e.help_answer}</span>}{e.status==='published'&&<span>Your update is live on the shared profile and community page.</span>}</a>)}{tasks.map(t=><a href={`/volunteer/local-government/tasks/${t.id}`}><strong>{t.display_name} · {taskLabels[t.kind]}</strong><span>{t.review_status==='needs_changes'?'Changes requested':taskStates[t.status]}</span></a>)}</div>{!mine.length&&!tasks.length&&<p>No outstanding work yet. Choose a person above to add an update.</p>}<p><a href="/volunteer/evidence">All evidence submissions</a> · <a href="/volunteer/local-government?tab=mine">All profile tasks</a> · <a href="/volunteer/meeting-decisions#my-submissions">My meeting decisions</a></p></section>
+</Layout>
+<script>
+import {evidenceAction} from '../../lib/volunteerEvidenceClient.js';
+document.querySelectorAll<HTMLButtonElement>('.add-evidence').forEach(b=>{const requestKey=crypto.randomUUID();b.addEventListener('click',async()=>{const status=b.closest('article').querySelector('[role=status]');b.disabled=true;try{const row=await evidenceAction('create',{personId:Number(b.dataset.person),communityId:Number(b.dataset.town),requestKey});location.href='/volunteer/evidence/'+row.id;}catch(e){status.textContent=e.message;b.disabled=false;}});});
+</script>
+<style>.dashboard-header{border-bottom:3px solid #397868;padding-bottom:20px}.dashboard-header h1{font-weight:850;letter-spacing:-.025em}.dashboard-header .dashboard-town{font-size:1.3rem;font-weight:750;color:#397868;margin:0}.dashboard-account{overflow-wrap:anywhere}.dashboard-grid{display:grid;grid-template-columns:minmax(0,3fr) minmax(180px,1fr);gap:28px}.people-grid{display:grid;gap:16px}.person{margin:0!important;border-left:4px solid #397868!important}.person-heading{display:flex;gap:14px;align-items:start}.person-heading img{object-fit:cover;object-position:center top;border-radius:8px}.person-heading h3{margin:0}.person-heading p{margin:6px 0}.person .actions{font-size:.9rem}#my-work{margin-top:32px}@media(max-width:700px){.dashboard-grid{grid-template-columns:1fr}}</style>

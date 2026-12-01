@@ -1,0 +1,16 @@
+{
+  "sourcePage": "https://www.multistate.us/elections/results/new-hampshire-2026",
+  "sourceGeneratedAt": "2026-11-09T17:36:18.546533Z",
+  "sourceFile": "multistate-nh-districts.json",
+  "electionDate": "2026-11-03",
+  "races": 227,
+  "calledRaces": 197,
+  "unresolvedRaces": 30,
+  "sourceCandidates": 761,
+  "matchedCalledCandidates": 593,
+  "winnersMatched": 337,
+  "defeatedMatched": 256,
+  "unmatchedCalledCandidates": 0,
+  "uniqueSurnameMatches": 7,
+  "unresolvedCandidatesLeftUnchanged": 168
+}

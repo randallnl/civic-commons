@@ -1,10 +1,12 @@
 {
 	"compatibility_date": "2026-06-05",
 	"compatibility_flags": [
+		"nodejs_compat",
 		"global_fetch_strictly_public"
 	],
 	"name": "civic-commons",
-	"main": "@astrojs/cloudflare/entrypoints/server",
+	"main": "./src/worker.js",
+	"triggers": { "crons": ["*/3 * * * *"] },
 	"vars": {
 		"CONTENT_GENERATOR_BASE_URL": "https://content-generator.randall-d53.workers.dev"
 	},
@@ -28,6 +30,10 @@
 		}
 	],
 	"r2_buckets": [
+		{
+			"binding": "volunteer_evidence",
+			"bucket_name": "nhdb-volunteer-evidence"
+		},
 		{
 			"binding": "organization-assets",
 			"bucket_name": "organization-assets"

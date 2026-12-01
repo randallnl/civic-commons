@@ -1,0 +1,47 @@
+---
+export const prerender=false;
+import {env} from 'cloudflare:workers';
+import Layout from '../../components/MeetingDecisionLayout.astro';
+import VolunteerNav from '../../components/VolunteerNav.astro';
+import {currentAdminSession} from '../../lib/adminAuth';
+import {canReviewLocalChanges} from '../../lib/localChangeReview.js';
+import {volunteerTowns,townCoverage} from '../../lib/volunteerEvidence.js';
+const session=await currentAdminSession(Astro.request);Astro.response.headers.set('Cache-Control','no-store');if(!session)return Astro.redirect('/volunteer/sign-in',303);if(!canReviewLocalChanges(session))return new Response('Coordinator access required.',{status:403});
+const towns=await volunteerTowns(env.d1_db,session),townId=Number(Astro.url.searchParams.get('town'))||towns[0]?.id;
+const coverage=townId?await townCoverage(env.d1_db,session,townId):null;
+const volunteers=(await env.d1_db.prepare("SELECT email,name FROM volunteer_reviewers WHERE status='approved' AND role IN ('volunteer','profile_reviewer','super_admin') ORDER BY name,email").all()).results;
+const members=townId?(await env.d1_db.prepare('SELECT * FROM volunteer_community_memberships WHERE community_id=? AND active=1').bind(townId).all()).results:[];
+const query=(Astro.url.searchParams.get('q')||'').trim().slice(0,100);
+const matches=query?(await env.d1_db.prepare("SELECT id,display_name AS name,slug FROM d1_people WHERE instr(lower(display_name),lower(?))>0 OR slug=? ORDER BY display_name LIMIT 30").bind(query,query).all()).results:[];
+const people=[...new Map([...(coverage?.people||[]),...matches].map(p=>[p.id,p])).values()];
+---
+<Layout title="Town assignments" privatePage><VolunteerNav session={session}/><h1>Town assignments</h1><p>Use existing approved volunteer accounts and existing person profiles. Assigning a town includes everyone on its roster, including people added later. Use person exceptions only when coverage should differ.</p>
+<form method="get" class="filters"><label>Town<select name="town">{towns.map(t=><option value={t.id} selected={t.id===townId}>{t.name}</option>)}</select></label><label>Find an existing person, including state legislators<input type="search" name="q" value={query}/></label><button>Find</button></form>
+{coverage&&<><form class="panel assignment" data-town={townId}><h2>Assign a volunteer to {coverage.community.name}</h2><label>Approved volunteer<select name="email" required><option value="">Choose volunteer</option>{volunteers.map(v=><option value={v.email}>{v.name||v.email} · {v.email}</option>)}</select></label><p class="hint">Includes all people on this town’s roster. Existing person exclusions and primary/backup designations are preserved.</p><button>Assign town</button><p role="status"></p></form>
+<details class="panel"><summary>Person exceptions and additional people</summary><form class="assignment" data-town={townId}><h2>Set person coverage</h2><label>Town volunteer<select name="email" required><option value="">Choose volunteer</option>{members.map(v=><option value={v.email}>{v.email}</option>)}</select></label><label>Existing person<select name="personId" required><option value="">Choose person</option>{people.map(p=><option value={p.id}>{p.name} · {p.slug}</option>)}</select></label><label>Responsibility<select name="responsibility"><option value="primary">Primary</option><option value="backup">Backup</option><option value="exclude">Exclude this person</option></select></label><p class="hint">Primary and backup are optional designations. Everyone else remains included through the town assignment. You can also add an existing state-level person to the town roster.</p><button>Save person coverage</button><p role="status"></p></form></details>
+<h2>Current coverage</h2><p>Open a person to set exceptions. “Town coverage” means they are included automatically.</p>
+<div class="listing">{coverage.people.map(p=><article class="panel" data-person={p.id}><details><summary>{p.name} · {p.assignments.length} {p.assignments.length===1?'volunteer':'volunteers'}</summary>
+{p.assignments.length?p.assignments.map(a=><div class="coverage-row"><p>{a.name||a.email} · {a.inherited?'Town coverage':a.responsibility}</p><div class="actions">
+<button class="coverage-action secondary" data-town={townId} data-email={a.email} data-person={p.id} data-operation="exclude">Exclude person</button>
+{!a.inherited&&<button class="coverage-action secondary" data-town={townId} data-email={a.email} data-person={p.id} data-operation="default">Use town coverage</button>}
+</div></div>):<p>No volunteer currently covers this person.</p>}
+{p.exclusions.map(a=><div class="coverage-row"><p>{a.name||a.email} · Excluded</p><button class="coverage-action secondary" data-town={townId} data-email={a.email} data-person={p.id} data-operation="default">Restore town coverage</button></div>)}
+<p role="status"></p></details></article>)}</div>
+<details class="panel"><summary>Manage town membership</summary>{members.map(m=><p>{m.email} <button class="coverage-action secondary" data-town={townId} data-email={m.email} data-operation="remove-town">Remove town assignment</button></p>)}<p class="hint">Removing a town assignment removes all of that volunteer’s coverage for this town. Saved work and individual exclusions remain.</p><p role="status"></p></details></>}
+</Layout>
+<script>
+import {evidenceAction} from '../../lib/volunteerEvidenceClient.js';
+document.querySelectorAll<HTMLFormElement>('form.assignment').forEach(f=>f.addEventListener('submit',async e=>{
+ e.preventDefault();const b=f.querySelector('button'),s=f.querySelector('[role=status]'),d=new FormData(f),exclude=d.get('responsibility')==='exclude';b.disabled=true;
+ try{await evidenceAction('assign',{communityId:Number(f.dataset.town),email:d.get('email'),personId:Number(d.get('personId'))||null,responsibility:exclude?'primary':d.get('responsibility')||'primary',active:!exclude});location.reload();}
+ catch(e){s.textContent=e.message;b.disabled=false;}
+}));
+document.querySelectorAll<HTMLButtonElement>('.coverage-action').forEach(b=>b.addEventListener('click',async()=>{
+ const restore=b.dataset.operation==='default';
+ if(!restore&&!confirm(b.dataset.operation==='remove-town'?'Remove all coverage for this town? Saved work will remain.':'Exclude this person from this volunteer’s coverage? Saved work will remain.'))return;
+ b.disabled=true;
+ try{await evidenceAction('assign',{communityId:Number(b.dataset.town),email:b.dataset.email,personId:Number(b.dataset.person)||null,active:restore,useTownDefault:restore});location.reload();}
+ catch(e){b.closest('article,details').querySelector('[role=status]').textContent=e.message;b.disabled=false;}
+}));
+</script>
+<style>.listing .panel{margin:0}.coverage-row{padding:14px 0;border-bottom:1px solid #dde2e7}.coverage-row p{margin-top:0}</style>

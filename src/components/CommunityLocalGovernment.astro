@@ -5,17 +5,18 @@ import { searchName, safePublicUrl } from "../lib/localDirectory.js";
 const { directory = null, failed = false } = Astro.props;
 const q = (Astro.url.searchParams.get("q") || "").slice(0, 120);
 const body = Astro.url.searchParams.get("body") || "";
-const view = ["all", "current", "candidates", "history"].includes(Astro.url.searchParams.get("view")) ? Astro.url.searchParams.get("view") : "all";
+const hasUpcomingCandidates = directory?.bodies.some(b => b.candidates.length > 0) || false;
+const requestedView = Astro.url.searchParams.get("view");
+const view = ["all", "current", "history", ...(hasUpcomingCandidates ? ["candidates"] : [])].includes(requestedView) ? requestedView : "all";
 const basePath = townCommunityPath(directory?.community.name || Astro.params.town);
 const matches = role => searchName([role.name, role.aliases, role.officeTitle].join(" ")).includes(searchName(q));
 const groups = [
   { key: "current", title: "Current officials", empty: "No current officials recorded for these filters." },
   { key: "incoming", title: "Incoming officials", empty: "" },
-  { key: "candidates", title: "Upcoming candidates", empty: "No upcoming candidates have been verified yet." },
-  { key: "history", title: "Candidacy history", empty: "No past candidacies recorded for these filters." },
+  { key: "candidates", title: "Upcoming candidates", empty: "" },
   { key: "former", title: "Former officials", empty: "" },
 ];
-const included = key => view === "all" || (view === "current" && ["current", "incoming"].includes(key)) || (view === "history" && ["history", "former"].includes(key)) || view === key;
+const included = key => view === "all" || (view === "current" && ["current", "incoming"].includes(key)) || (view === "history" && key === "former") || view === key;
 ---
 <section id="local-government" class="accountability" aria-labelledby="local-government-heading">
   <p class="eyebrow">Local accountability</p>
@@ -23,12 +24,13 @@ const included = key => view === "all" || (view === "current" && ["current", "in
   <p class="accountability-intro">Explore local offices, terms, candidacies, and supporting sources. Profile and role updates are reviewed before publication.</p>
   <nav class="accountability-links" aria-label="Local accountability">
     <a href={communityDecisionsPath(directory?.community.name || Astro.params.town)}>Meeting decisions and recorded votes</a>
+    <a href={`${basePath}/updates`}>Documented actions and comments</a>
     <a href="/volunteer/local-government">Help update this community</a>
   </nav>
   <form class="directory-filters" method="get" action={`${basePath}#local-government`}>
     <label>Find a person<input type="search" name="q" value={q} placeholder="Name or office" maxlength="120" /></label>
     <label>Governing body<select name="body"><option value="">All bodies</option>{directory?.bodies.map(b => <option value={b.slug} selected={body === b.slug}>{b.name}</option>)}</select></label>
-    <label>Show<select name="view"><option value="all" selected={view === "all"}>Officials and election history</option><option value="current" selected={view === "current"}>Current and incoming officials</option><option value="candidates" selected={view === "candidates"}>Upcoming candidates</option><option value="history" selected={view === "history"}>Past elections and officials</option></select></label>
+    <label>Show<select name="view"><option value="all" selected={view === "all"}>Officials and candidates</option><option value="current" selected={view === "current"}>Current and incoming officials</option>{hasUpcomingCandidates&&<option value="candidates" selected={view === "candidates"}>Upcoming candidates</option>}<option value="history" selected={view === "history"}>Former officials</option></select></label>
     <button type="submit">Filter</button><a href={`${basePath}#local-government`}>Clear</a>
   </form>
   {failed ? <p role="alert">The local directory is temporarily unavailable. Please try again shortly.</p> : <>
@@ -36,8 +38,8 @@ const included = key => view === "all" || (view === "current" && ["current", "in
       <header class="body-heading"><div><p class="eyebrow">{b.jurisdictionType === "school_district" ? "School district" : "Town government"}</p><h3>{b.name}</h3></div><a href={safePublicUrl(b.sourceUrl)} target="_blank" rel="noopener noreferrer">Official {b.name} website</a></header>
       {groups.filter(g => included(g.key) && (g.empty || b[g.key].length)).map(g => {
         const roles = b[g.key].filter(matches);
-        const Tag = ["history", "former"].includes(g.key) ? "details" : "section";
-        return <Tag open={["history", "former"].includes(g.key) && view === "history"} class="role-section" aria-label={`${b.name}: ${g.title}`}>{["history", "former"].includes(g.key) ? <summary class="section-title">{g.title} <span>{roles.length}</span></summary> : <h4 class="section-title">{g.title} <span>{roles.length}</span></h4>}
+        const Tag = (g.key === "former") ? "details" : "section";
+        return <Tag open={(g.key === "former") && view === "history"} class="role-section" aria-label={`${b.name}: ${g.title}`}>{(g.key === "former") ? <summary class="section-title">{g.title} <span>{roles.length}</span></summary> : <h4 class="section-title">{g.title} <span>{roles.length}</span></h4>}
           {roles.length ? <div class="directory-grid">{roles.map(role => <LocalRoleCard role={role} />)}</div> : <p class="empty">{q ? "No people match this search." : g.empty}</p>}
         </Tag>;
       })}

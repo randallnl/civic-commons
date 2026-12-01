@@ -1,4 +1,5 @@
 ---
+import PersonEvidence from "../../components/PersonEvidence.astro";
 export const prerender = false;
 
 import { env } from "cloudflare:workers";
@@ -134,7 +135,14 @@ const isFormerCandidateProfile = !hasLegislatorProfile && profileCandidate &&
   !isCurrentCandidateRecord(profileCandidate);
 const formerCandidacyLabel = profileCandidate?.candidacyStatus === "lost_primary"
   ? "Lost 2026 primary"
-  : "No longer a candidate";
+  : profileCandidate?.candidacyStatus === "lost_general" || profileCandidate?.electionOutcome === "lost_general"
+    ? "Lost 2026 general election"
+    : "No longer a candidate";
+const candidateElectionOutcomeLabel = profileCandidate?.electionOutcome === "won_general"
+  ? "Won 2026 general election"
+  : profileCandidate?.electionOutcome === "lost_general"
+    ? "Lost 2026 general election"
+    : "";
 const canonicalProfileSlug = representative?.slug || profileCandidate?.slug || slug;
 const requestedCommunityUpdateId = validCommunityUpdateId(Astro.url.searchParams.get("update"));
 const profileShareCapture = Astro.url.searchParams.get("share-preview") === "1";
@@ -1163,6 +1171,9 @@ function uniqueTowns(towns = []) {
               {heroPartyLabel}
             </span>
             {isFormerCandidateProfile && <span class="meta-pill">{formerCandidacyLabel}</span>}
+            {!isFormerCandidateProfile && candidateElectionOutcomeLabel && (
+              <span class="meta-pill">{candidateElectionOutcomeLabel}</span>
+            )}
             {(isFreeStater(representative) || isFreeStater(profileCandidate)) && (
               <a
                 class="meta-pill free-stater-pill"
@@ -2207,6 +2218,7 @@ function uniqueTowns(towns = []) {
           )}
 
           <LocalProfileRoles profile={governmentProfile} showRoles={false} />
+          <PersonEvidence personId={canonicalPersonId} />
 
           <section class="panel community-context-panel">
             <div class="section-heading split-heading">

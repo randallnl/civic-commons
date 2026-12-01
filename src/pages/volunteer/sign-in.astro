@@ -2,7 +2,7 @@
 export const prerender=false;
 import Layout from '../../components/MeetingDecisionLayout.astro';
 import {currentAdminSession} from '../../lib/adminAuth';
-const session=await currentAdminSession(Astro.request);if(session)return Astro.redirect('/volunteer/local-government?tab=mine',303);
+const session=await currentAdminSession(Astro.request);if(session)return Astro.redirect('/volunteer/dashboard',303);
 Astro.response.headers.set('Cache-Control','no-store');
 const sent=Astro.url.searchParams.has('sent'),error=(Astro.url.searchParams.get('error')||'').slice(0,300);
 ---

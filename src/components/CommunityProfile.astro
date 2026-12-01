@@ -14,7 +14,7 @@ import {
   FREE_STATE_ALIGNED_TOOLTIP,
   TPACTION_ALIGNED_TOOLTIP,
 } from "../lib/alignmentTags";
-import { countyForCommunity, countyImageUrl } from "../lib/communityImages";
+import { communityImageUrl } from "../lib/communityImages";
 import { communityPath } from "../lib/communitiesApi";
 import { getRecentApprovedCommunityUpdates, communityUpdateDate } from "../lib/communityUpdates";
 import {
@@ -446,8 +446,7 @@ const candidatePreview = await enrichCandidatesWithLegislators(
 );
 const allRepresentativesHref = peopleDirectoryHref();
 const allCandidatesHref = candidateDirectoryHref();
-const heroCounty = countyForCommunity(community || {});
-const heroImage = countyImageUrl(heroCounty) || communityPlaceholder.src;
+const heroImage = communityImageUrl(community || {}) || communityPlaceholder.src;
 let trackedBills = new Map();
 let billSummaries = new Map();
 

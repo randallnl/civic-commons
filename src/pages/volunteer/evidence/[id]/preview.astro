@@ -1,0 +1,16 @@
+---
+export const prerender=false;
+import {env} from 'cloudflare:workers';
+import EvidenceRecord from '../../../../components/EvidenceRecord.astro';
+import {currentAdminSession} from '../../../../lib/adminAuth';
+import {getEvidence} from '../../../../lib/volunteerEvidence.js';
+Astro.response.headers.set('Cache-Control','no-store');
+Astro.response.headers.set('X-Frame-Options','SAMEORIGIN');
+const session=await currentAdminSession(Astro.request);
+if(!session)return new Response('Sign in again to preview your update.',{status:401,headers:{'Cache-Control':'no-store'}});
+let row;
+try{row=await getEvidence(env.d1_db,session,Number(Astro.params.id));}catch(e){if(e.status)return new Response(e.message,{status:e.status,headers:{'Cache-Control':'no-store'}});throw e;}
+if(row.version!==Number(Astro.url.searchParams.get('version')))return new Response('This draft changed. Save and preview it again.',{status:409,headers:{'Cache-Control':'no-store'}});
+---
+<html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><meta name="robots" content="noindex"/><title>Private public-page preview</title></head><body><EvidenceRecord entry={row.draft} personName={row.display_name} communityName={row.community_name}/></body></html>
+<style>body{margin:12px;font-family:system-ui,sans-serif}body :global(a){overflow-wrap:anywhere}</style>

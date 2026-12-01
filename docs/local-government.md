@@ -618,3 +618,203 @@ service dates. Ambiguous overlapping records remain under “Service term not
 established.” Month-only term ends retain month precision. Earlier local terms
 are collapsed; candidacies do not create voting-record groups. Only published
 decisions appear. No data migration or publication of pending decisions is needed.
+
+## Town assignments and sourced updates (0054)
+
+The volunteer entry route and volunteer magic-link return now lead to
+`/volunteer/dashboard`. This uses the existing `volunteer_reviewers` registry,
+`nhdb_admin_session` cookie, roles, and sign-in endpoints. State profile work,
+claimed profile/role tasks, and the existing meeting-decision workflow remain
+linked from the same workspace. There is no new account system or person table.
+
+Coordinators use `/volunteer/assignments` to assign approved existing accounts to
+a community, then assign existing canonical people as primary or backup coverage.
+Only one active primary is allowed per community/person. Searching existing people
+also supports state legislators without requiring a local office or duplicate
+profile. The dashboard defaults to the volunteer's assigned people, offers the
+full town roster, and lists saved work, help replies, and review outcomes. Town
+membership grants contribution access to the town roster; primary/backup coverage
+organizes responsibility rather than preventing another town volunteer from
+helping. Removing town membership disables its person assignments and prevents
+further evidence edits without deleting drafts or published records.
+
+`/volunteer/evidence/:id` accepts meeting timestamps/notes, public comments,
+articles, and documents. Sources include the original URL, timestamp/page/location,
+event/publication date, capture/check date, and optional PNG/JPEG/WebP/PDF files.
+Office, term, or election choices come from that same person's existing state and
+local roles; uncertain context can remain explicitly unknown. Volunteers record
+facts separately from quotations and impact analysis, distinguish statements and
+proposals from adopted actions, and optionally tag services and policy actions.
+An existing published meeting decision can be linked rather than recreated.
+
+Drafts may be incomplete. Saving is explicit and leaving unsaved changes raises a
+browser warning. Preview saves the version and renders the shared `EvidenceRecord`
+component in an authenticated, version-specific frame. Submission requires the
+source, dates, location, and factual account. If the original link is unavailable,
+a supporting file and private explanation are required. Help questions and replies
+remain with the record and in its revision history. Workspace feedback replaces
+email notifications.
+
+Publication uses the existing local-review permission (`super_admin`), prohibits
+self-review, and requires a specific explanation when returning or rejecting an
+update. Volunteers cannot publish. The current approved JSON snapshot remains
+visible during later edits, returned submissions, or rejected corrections.
+Optimistic versions prevent stale tabs or competing review actions from replacing
+newer work. A retry key makes creation idempotent. Database triggers retain draft,
+published snapshot, status, feedback/help, actor, canonical context, and version.
+Canonical person merges move assignments and records and invalidate old versions;
+assignment collisions fail instead of silently discarding work.
+
+Published records appear on existing person profiles and at
+`/people/:slug/updates` and `/communities/towns/:town/updates`, with issue filters,
+sources, and office/date context. Lists are paginated by most recently created
+record, with event dates shown separately. Private notes, help, contributor email,
+and rejected/unpublished versions are never part of public query results.
+Policy observations do not set or infer Free State affiliation. Existing
+organization-association criteria and flags are unchanged. The issue guide at
+`/volunteer/issue-guide` explains how to record context and uncertainty.
+
+### Storage and rollout
+
+Migration `0054_volunteer_town_evidence.sql` adds memberships, person assignments,
+evidence, revision history, and file metadata to the existing D1 database. The
+registry already used by state volunteers remains authoritative. No volunteers,
+assignments, people, or sourced claims are seeded by this migration.
+
+The `volunteer_evidence` binding must use a **private** R2 bucket named
+`nhdb-volunteer-evidence`, with no public domain or public development URL. Existing
+photo and organization buckets are public and must not be reused for evidence.
+The authenticated upload endpoint bounds bytes to 5 MB, verifies supported file
+signatures, uses immutable random keys, and stores a SHA-256 checksum. Up to five
+files may be selected per revision; at most 20 retained uploads are allowed per
+record. Downloads are served as attachments, never cached publicly, and check
+whether the exact file is in the currently published snapshot. Unapproved files
+are available only to the author with contribution access or an authorized
+reviewer. No public bucket URL is returned. Historical files are retained for
+review history; there is no automatic deletion or antivirus scanning in this pilot.
+
+Before release, provision the private bucket, apply migration 0054 to the intended
+D1 database, then deploy the Worker with the binding. Do not apply all outstanding
+migrations blindly; unrelated work may be present in the shared checkout. Create
+actual town/person assignments using approved existing accounts after deployment.
+The implementation also enables `nodejs_compat` for the concurrently added source
+collector's Node stream dependency with the existing compatibility date.
+
+Service tests cover shared permissions, disabled accounts, assignment uniqueness,
+state-only people, private drafts/files, idempotent creation, stale-version
+conflicts, independent review, preserved publication during correction, help and
+revision history, source validation, identity merges, and HTTP request limits.
+
+Validation for this implementation: 192 service tests and the production build
+passed. Nineteen isolated browser checks covered assignment → draft → help/reply
+→ screenshot → public-component preview → submit → return → revise → publish,
+including publication on the shared person/community pages, private-note exclusion,
+attachment access before/after approval, preserved published corrections, and a
+390-pixel mobile dashboard without horizontal overflow. No test data was created
+in production. Migration 0054 and its private R2 bucket were rolled out on December 1, 2026.
+
+Production rollout on December 1, 2026: migrations 0054 and 0055 applied; private
+`nhdb-volunteer-evidence` bucket created with its public development URL disabled
+and no custom domains. Worker version `5cbe9787-c4b4-4cd4-be86-4d8730869a52`
+serves both domains. All 52 live route/asset/access checks passed. Production
+retains 1,390 people and three pending meeting decisions; no test evidence or
+volunteer assignments were inserted. The broad all-changes Git commit remains
+pending explicit approval after automatic review rejected its artifact scope.
+Release details and the reviewed file inventory are recorded in
+`output/deployments/all-changes-release-inventory-2026-12-01.json`.
+
+## Source feed → existing evidence drafts (0056)
+
+Source-feed cards now offer **Create update**. The authenticated handoff page at
+`/volunteer/source-feed/:id` uses existing town membership and puts assigned people
+first. Volunteers choose an existing person, then continue in the same evidence
+editor, preview, help, submission, and independent-review workflow. State roles
+remain available on the same profile. People who have no town assignment see an
+explanation and a link to their existing state workspace.
+
+The draft copies the source URL and title, a suggested media type, and a valid
+past publication date when available. Missing, malformed, or future dates remain
+empty. The factual account, quotation, role, action status, and policy topics are
+not inferred from a collected excerpt or keyword flag. Volunteers establish those
+fields and review the source themselves. No affiliation fields are modified.
+
+Migration `0056_source_evidence_handoff.sql` extends `volunteer_evidence` with a
+nullable source-item reference and private original-source snapshot. A unique
+index prevents a volunteer from creating multiple records for the same source,
+person, and town, including simultaneous clicks. Opening it again resumes the
+saved record without overwriting edits or changing its review status. Different
+people can have separate sourced observations. Existing blank-draft creation is
+retained. Identity merges that would collide roll back rather than discard work.
+
+A database trigger keeps the original source snapshot immutable when the feed
+changes. Authors and reviewers can inspect it alongside the submitted update;
+public queries and previews contain only the ordinary reviewed evidence fields.
+The source's unreviewed excerpt is not copied into the public factual account.
+These are conveniences for starting and resuming work, not general duplicate
+matching across contributors or differently worded source records.
+
+Apply migration 0056 after 0054 and 0055 before deploying this increment. No new
+account system, review queue, file bucket, or publication mechanism is introduced.
+The broader four-increment foundation is already live; remaining editorial work
+includes reviewing the initial topic guide. General cross-submission duplicate
+linking remains separate future work.
+
+Validation: all 200 automated tests and the production build pass. Fifteen browser
+checks exercised the source-feed link, assigned-person selection, phone layout,
+source prefill, saved-draft resumption, private source-reference access, preview,
+independent review, and publication using the isolated local database. This
+increment was deployed on December 1, 2026, after applying migration 0056 remotely.
+
+## Town-wide assignment defaults (0057)
+
+An active town membership now assigns the volunteer every person on that town's
+roster automatically. Coverage is resolved from the existing canonical roster
+when the workspace loads, so newly added officials and candidates are included
+without another assignment operation or copied person records. All active,
+approved town volunteers receive this default coverage; an explicit primary or
+backup designation remains an override rather than an exclusive access rule.
+
+Coordinators use **Exclude person** for an individual exception and **Restore town
+coverage** to undo it. **Use town coverage** removes a primary/backup override.
+The assignment screen labels inherited coverage and places person-specific
+controls in expandable rows. The dashboard and source-feed person selector use
+the same resolved assignments. An exclusion removes a person from that volunteer's
+assigned list; it does not revoke the existing ability to help elsewhere in the
+town. The full roster explicitly identifies the exclusion.
+
+Migration `0057_town_assignment_defaults.sql` adds an `excluded` flag to the
+existing person-assignment table. Prior inactive person assignments for still
+active town members become exclusions. Rows disabled by removal of town
+membership are not mistaken for individual exclusions. Reassigning an existing
+town preserves active primary/backup overrides and individual exclusions.
+Removing membership disables its explicit assignments and removes all inherited
+coverage. Reactivating membership restores default coverage while retaining
+individual exclusions; previously disabled primary/backup designations are not
+silently reactivated or allowed to replace another volunteer's designation.
+
+Existing state-only people explicitly associated with a town remain on its roster
+through their assignment records, including after a volunteer leaves or is
+excluded. Those person-specific changes affect the volunteer's coverage, not
+other volunteers' coverage of that person. The canonical identity and state roles
+remain unchanged. There are no automatically created individual assignment rows
+for ordinary town coverage.
+
+This change was deployed on December 1, 2026, after applying migrations 0056 and
+0057 remotely. Browser validation covered whole-town assignment,
+individual exclusion/restoration, repeated town assignment, new roster entries,
+shared source-handoff selection, membership removal, and a phone-sized dashboard.
+
+
+## Volunteer dashboard release — December 1, 2026
+
+The dashboard now uses a prominent **Volunteer Dashboard** heading, retains the
+selected town below it, and puts expandable official town sources in the right
+rail above Quick help. The town community directory omits candidacy history;
+upcoming candidate sections render only for bodies with upcoming candidates.
+The candidate filter is hidden when the town has none, and old candidate-filter
+links fall back to the full directory. Person profiles retain candidacy history.
+
+Validation: 206 automated tests, production build, and eight local browser checks
+passed. Deployment version: `61b1fcb2-ec4e-474a-a93c-9a3c56c6658b` on both
+`nhdeservesbetter.com` and `nhciviccommons.com`. Database recovery bookmark before
+migrations: `000091ad-0000004a-00005134-bf37203d0d3f564f898c0f69b1ff61a6`.

@@ -1,0 +1,10 @@
+---
+export const prerender=false;
+import {env} from 'cloudflare:workers';
+import Layout from '../../../components/MeetingDecisionLayout.astro';
+import EvidenceRecord from '../../../components/EvidenceRecord.astro';
+import {publishedEvidence,evidenceIssues} from '../../../lib/volunteerEvidence.js';
+const person=await env.d1_db.prepare('SELECT id,display_name,slug FROM d1_people WHERE slug=?').bind(Astro.params.slug).first();if(!person)return new Response('Person not found',{status:404});
+const issue=Astro.url.searchParams.get('issue')||'';let rows;try{rows=await publishedEvidence(env.d1_db,{personId:person.id,issue,before:Number(Astro.url.searchParams.get('before')||0)});}catch(e){if(e.status)return new Response(e.message,{status:e.status});throw e;}
+---
+<Layout title={`${person.display_name}: documented updates`} canonicalPath={`/people/${person.slug}/updates`}><a href={`/people/${person.slug}`}>Back to {person.display_name}</a><h1>Documented actions and comments</h1><p>Reviewed source records for {person.display_name}. Each entry retains its office and date. These observations do not determine organization-affiliation labels.</p><form method="get" class="filters"><label>Issue<select name="issue"><option value="">All issues</option>{Object.entries(evidenceIssues).map(([k,v])=><option value={k} selected={issue===k}>{v}</option>)}</select></label><button>Filter</button></form>{rows.slice(0,20).map(r=><EvidenceRecord entry={r.evidence} personName={r.display_name} communityName={r.community_name} publishedAt={r.published_at}/>)}{!rows.length&&<p>No published updates match yet.</p>}{rows.length>20&&<a href={`?issue=${encodeURIComponent(issue)}&before=${rows[19].id}`}>Older entries</a>}</Layout>

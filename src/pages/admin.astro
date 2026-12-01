@@ -497,6 +497,7 @@ function profileTrafficDate(value = "") {
             </div>
 
             <nav class="admin-links" aria-label="Admin sections">
+              <a href="/volunteer/source-feed">Source feed</a>
               <a class:list={[adminArea === "overview" && "active"]} href="/admin">Overview</a>
               {userCanReviewProfiles && <a class:list={[adminArea === "profiles" && "active"]} href="/admin/profiles">Profiles</a>}
               {userCanEditProfiles && <a href="/admin/social-sharing">Social sharing</a>}
@@ -505,7 +506,7 @@ function profileTrafficDate(value = "") {
               {userCanUseDataArea && <a class:list={[adminArea === "data" && "active"]} href="/admin/data">Data tools</a>}
               {userCanUseSourceDataTools && <a href="/admin/votes">Vote review</a>}
               {userCanUseSourceDataTools && <a href="/admin/local-government">Local government</a>}
-              {userCanEditProfiles && <a href="/volunteer/local-government">Local updates</a>}
+              {userCanEditProfiles && <a href="/volunteer/dashboard">Volunteer dashboard</a>}
               {userCanUseSourceDataTools && <a href="/admin/local-changes">Review local updates</a>}
               {userCanEditProfiles && <a href="/volunteer/meeting-decisions">Record a meeting decision</a>}
               {userCanUseSourceDataTools && <a href="/admin/meeting-decisions">Review meeting decisions</a>}

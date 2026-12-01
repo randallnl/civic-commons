@@ -54,3 +54,20 @@ Deploy through the repository's existing Cloudflare workflow or run:
 ```sh
 npx wrangler deploy
 ```
+
+## Volunteer source feed
+
+The private source feed lives at `/volunteer/source-feed`. It uses the existing
+admin and approved volunteer sign-in. Apply the feed schema to the target D1
+database before deploying the Worker:
+
+```sh
+npx wrangler d1 execute nhdb --remote --file migrations/0055_source_watch.sql
+```
+
+The Worker's cron trigger checks one of the 19 configured sources every three
+minutes. A full rotation takes 57 minutes. The first rotation establishes the
+initial collection. Source coverage shows the time and outcome of each check.
+Public pages that require a login or client-side rendering may need manual
+review. Signed-in users can add links from those sources directly to the feed.
+The source URLs and keyword rules are in `src/lib/watchSources.js`.

@@ -11,14 +11,49 @@ const COUNTY_IMAGE_FILES = {
   sullivan: "claremont.webp",
 };
 
+const TOWN_IMAGE_FILES = {
+  milford: "community/milford-nh-downtown-oval-73b9adcb.png",
+};
+
+export function communityImageUrl(community = {}) {
+  const townFilename = townImageFilename(community);
+  if (townFilename) return assetUrl(townFilename);
+
+  return countyImageUrl(countyForCommunity(community));
+}
+
 export function countyImageUrl(county = "") {
   const filename = COUNTY_IMAGE_FILES[normalizeCounty(county)];
   if (!filename) return "";
 
+  return assetUrl(filename);
+}
+
+function assetUrl(filename = "") {
   return `/api/organization-assets/${filename
     .split("/")
     .map((part) => encodeURIComponent(part))
     .join("/")}`;
+}
+
+function townImageFilename(community = {}) {
+  const values = [
+    community.name,
+    community.town,
+    community.townName,
+    community.town_name,
+    community.slug,
+    community.townsRepresented,
+    community.towns,
+    community.towns_represented,
+  ].flat();
+
+  for (const value of values) {
+    const filename = TOWN_IMAGE_FILES[normalizeTown(value)];
+    if (filename) return filename;
+  }
+
+  return "";
 }
 
 export function countyForCommunity(community = {}) {
@@ -80,6 +115,14 @@ function normalizeCounty(value = "") {
     .replace(/[^a-z]+/g, " ")
     .trim()
     .split(/\s+/)[0] || "";
+}
+
+function normalizeTown(value = "") {
+  return String(value)
+    .toLowerCase()
+    .replace(/\b(?:town of|new hampshire|nh)\b/g, "")
+    .replace(/[^a-z]+/g, " ")
+    .trim();
 }
 
 function titleCounty(value = "") {
