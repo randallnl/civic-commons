@@ -17,7 +17,7 @@ import {
   currentAdminSession,
 } from "../lib/adminAuth";
 import { getProfileGaps } from "../lib/adminProfileGaps";
-import { workflowLabel, workflowSummary } from "../lib/adminWorkflow";
+import { workflowLabel } from "../lib/adminWorkflow";
 import {
   articleSubmissionDate,
   countPendingArticleSubmissions,
@@ -91,6 +91,7 @@ const requestedArea =
   "overview";
 const adminAreaOptions = ["overview", "profiles", "moderation", "reviewers", "data"];
 const adminArea = adminAreaOptions.includes(requestedArea) ? requestedArea : "overview";
+const areaTitles = { overview: "Admin dashboard", profiles: "Profile tools", moderation: "Moderation", reviewers: "Reviewer access", data: "Data tools" };
 const gapOfficeOptions = [
   { value: "", label: "All offices" },
   { value: "State Representative", label: "State Representative" },
@@ -120,7 +121,6 @@ let pendingOrganizationEndorsementCount = 0;
 let candidateEndorsementOptions = [];
 let billCommentOptions = [];
 let billAdminData = [];
-let workflowStats = { total: 0, byStatus: {}, byQueue: {} };
 let volunteerReviewers = [];
 let volunteerReviewerCounts = { total: 0, pending: 0, approved: 0, disabled: 0, rejected: 0 };
 let profileTraffic = emptyProfileTraffic();
@@ -137,6 +137,11 @@ const showProfilePanels = adminArea === "profiles";
 const showModerationPanels = adminArea === "moderation";
 const showReviewerPanels = adminArea === "reviewers";
 const showDataPanels = adminArea === "data";
+const loadModeration = userCanModerateContent && showModerationPanels;
+const loadModerationCounts = userCanModerateContent && (showImportantDocsPanel || showModerationPanels);
+const loadProfileTools = userCanReviewProfiles && showProfilePanels;
+const loadOrganizationTools = userCanEditOrganizations && showDataPanels;
+const loadBillTools = userCanUseSourceDataTools && showDataPanels;
 const effectiveGapAssigned = userCanManageReviewers ? gapAssigned : session?.email || "";
 const profileAssignmentReviewers = () =>
   volunteerReviewers
@@ -144,75 +149,52 @@ const profileAssignmentReviewers = () =>
     .sort((a, b) => cleanText(a.name || a.email).localeCompare(cleanText(b.name || b.email)));
 
 if (session) {
-  if (showImportantDocsPanel) {
-    try {
+  const jobs = [];
+  function loadWhen(enabled, message, run) {
+    if (enabled) jobs.push(run().catch(error => console.error(error?.message || message)));
+  }
+  loadWhen(showImportantDocsPanel, "Unable to load profile traffic.", async () => {
       profileTraffic = await getProfileTraffic({ limit: 20 });
-    } catch (error) {
-      console.error(error?.message || "Unable to load profile traffic.");
-    }
-  }
+  });
 
-  try {
-    workflowStats = await workflowSummary();
-  } catch (error) {
-    console.error(error?.message || "Unable to load workflow summary.");
-  }
+  loadWhen(userCanManageReviewers && (showReviewerPanels || loadProfileTools), "Unable to load volunteer reviewers.", async () => {
+    volunteerReviewers = await getVolunteerReviewers({ limit: 200 });
+  });
+  loadWhen(userCanManageReviewers && (showReviewerPanels || showImportantDocsPanel), "Unable to count volunteer reviewers.", async () => {
+    volunteerReviewerCounts = await reviewerCounts();
+  });
 
-  if (userCanManageReviewers) {
-    try {
-      [volunteerReviewers, volunteerReviewerCounts] = await Promise.all([
-        getVolunteerReviewers({ limit: 200 }),
-        reviewerCounts(),
-      ]);
-    } catch (error) {
-      console.error(error?.message || "Unable to load volunteer reviewers.");
-    }
-  }
-
-  try {
+  loadWhen(loadModerationCounts, "Unable to load pending community updates.", async () => {
     [pendingCommunityUpdates, pendingCommunityUpdateCount] = await Promise.all([
-      getPendingCommunityUpdates({ limit: 50 }),
+      loadModeration ? getPendingCommunityUpdates({ limit: 50 }) : [],
       countPendingCommunityUpdates(),
     ]);
-    pendingCommunityUpdateCards = await getCommunityUpdateCards(pendingCommunityUpdates);
-  } catch (error) {
-    console.error(error?.message || "Unable to load pending community updates.");
-  }
+    if (pendingCommunityUpdates.length) pendingCommunityUpdateCards = await getCommunityUpdateCards(pendingCommunityUpdates);
+  });
 
-  try {
+  loadWhen(loadModerationCounts, "Unable to load pending suggested updates.", async () => {
     [pendingSuggestedUpdates, pendingSuggestedUpdateCount] = await Promise.all([
-      getPendingSuggestedUpdates({ limit: 50 }),
+      loadModeration ? getPendingSuggestedUpdates({ limit: 50 }) : [],
       countPendingSuggestedUpdates(),
     ]);
-  } catch (error) {
-    console.error(error?.message || "Unable to load pending suggested updates.");
-  }
+  });
 
-  try {
+  loadWhen(loadModerationCounts, "Unable to load pending article submissions.", async () => {
     [pendingArticleSubmissions, pendingArticleSubmissionCount] = await Promise.all([
-      getPendingArticleSubmissions({ limit: 50 }),
+      loadModeration ? getPendingArticleSubmissions({ limit: 50 }) : [],
       countPendingArticleSubmissions(),
     ]);
-  } catch (error) {
-    console.error(error?.message || "Unable to load pending article submissions.");
-  }
+    if (pendingArticleSubmissions.length) peopleOptions = await getPeopleLinkOptions({ limit: 3000 });
+  });
 
-  try {
+  loadWhen(loadModerationCounts, "Unable to load pending profile update submissions.", async () => {
     [pendingProfileUpdateSubmissions, pendingProfileUpdateSubmissionCount] = await Promise.all([
-      getPendingProfileUpdateSubmissions({ limit: 50 }),
+      loadModeration ? getPendingProfileUpdateSubmissions({ limit: 50 }) : [],
       countPendingProfileUpdateSubmissions(),
     ]);
-  } catch (error) {
-    console.error(error?.message || "Unable to load pending profile update submissions.");
-  }
+  });
 
-  try {
-    peopleOptions = await getPeopleLinkOptions({ limit: 3000 });
-  } catch (error) {
-    console.error(error?.message || "Unable to load people link options.");
-  }
-
-  try {
+  loadWhen(loadOrganizationTools, "Unable to load organization admin options.", async () => {
     organizations = await getOrganizations({ includeUnapproved: true });
     organizationAdminData = organizations.map((organization) => ({
       name: organization.name || "",
@@ -238,20 +220,16 @@ if (session) {
       notes: organization.notes || "",
       profilePath: `/organizations/${organization.slug}`,
     }));
-  } catch (error) {
-    console.error(error?.message || "Unable to load organization admin options.");
-  }
+  });
 
-  try {
+  loadWhen(loadModerationCounts, "Unable to load pending organization endorsements.", async () => {
     [pendingOrganizationEndorsements, pendingOrganizationEndorsementCount] = await Promise.all([
-      getPendingOrganizationEndorsements({ limit: 50 }),
+      loadModeration ? getPendingOrganizationEndorsements({ limit: 50 }) : [],
       countPendingOrganizationEndorsements(),
     ]);
-  } catch (error) {
-    console.error(error?.message || "Unable to load pending organization endorsements.");
-  }
+  });
 
-  try {
+  loadWhen(loadOrganizationTools, "Unable to load endorsement candidate options.", async () => {
     const candidates = await getLegislativeCandidates({ electionYear: 2026 });
     candidateEndorsementOptions = candidates
       .map((candidate) => {
@@ -276,13 +254,11 @@ if (session) {
           electionYear: String(candidate.electionYear || 2026),
         };
       });
-  } catch (error) {
-    console.error(error?.message || "Unable to load endorsement candidate options.");
-  }
+  });
 
-  try {
+  loadWhen(loadBillTools || loadOrganizationTools, "Unable to load bill tools.", async () => {
     const billData = await getBills({ year: 2026, limit: 1000 });
-    billCommentOptions = (billData.bills || [])
+    if (loadOrganizationTools) billCommentOptions = (billData.bills || [])
       .map((bill) => {
         const code = normalizeBillCodeForUrl(bill.condensedbillno || bill.bill || bill.code || "");
         const title = cleanText(bill.name || bill.title || bill.summary || "");
@@ -299,7 +275,7 @@ if (session) {
         bills.findIndex((item) => item.code === bill.code) === index,
       )
       .sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }));
-    billAdminData = (billData.bills || [])
+    if (loadBillTools) billAdminData = (billData.bills || [])
       .map((bill) => {
         const code = normalizeBillCodeForUrl(bill.condensedbillno || bill.bill || bill.code || "");
         const title = cleanText(bill.name || bill.title || bill.summary || "");
@@ -322,11 +298,9 @@ if (session) {
         a.code.localeCompare(b.code, undefined, { numeric: true }) ||
         b.year.localeCompare(a.year),
       );
-  } catch (error) {
-    console.error(error?.message || "Unable to load bill comment options.");
-  }
+  });
 
-  try {
+  loadWhen(loadProfileTools, "Unable to load profile gaps.", async () => {
     profileGaps = await getProfileGaps({
       profileType: gapType,
       missing: gapMissing,
@@ -337,10 +311,9 @@ if (session) {
       reviewerEmail: session.email || "",
       limit: 100,
     });
-  } catch (error) {
-    console.error(error?.message || "Unable to load profile gaps.");
-  }
+  });
 
+  await Promise.all(jobs);
   gapProfileLabel = (profileGaps.nameOptions || [])
     .find((option) => option.value === gapProfile)?.label || "";
 }
@@ -407,17 +380,13 @@ function profileTrafficDate(value = "") {
       <section class:list={["hero", session && "admin-hero"]}>
         <div>
           <p class="eyebrow">Admin</p>
-          <h1>Update site data and assets.</h1>
+          <h1>{session ? areaTitles[adminArea] : "Admin sign-in"}</h1>
           <p class="lede">
-            Sign in with a magic link to run D1 updates and upload images to R2.
+            {session ? "Review submissions, manage volunteers, and maintain site records." : "Use a sign-in link to access your admin tools."}
           </p>
         </div>
         {session && (
           <aside class="session-card" aria-label="Current admin session">
-            <div class="panel-heading">
-              <p class="eyebrow">Session</p>
-              <h2>Signed in</h2>
-            </div>
             <p class="session-email">{session.email}</p>
             <p class="role-chip">Role: {reviewerRoleLabel(session.role || "volunteer")}</p>
             <form action="/api/admin/logout" method="post">
@@ -450,14 +419,20 @@ function profileTrafficDate(value = "") {
         </form>
       ) : (
         <div class="admin-grid">
-          <section class="panel admin-toc">
-            <div class="panel-heading">
-              <p class="eyebrow">Admin Tools</p>
-              <h2>Work queue</h2>
-              <p>Start with moderation and profile cleanup, then use the data tools when you need to change source records.</p>
-            </div>
+          <section class="panel admin-toc" aria-label="Admin workspace">
+            <nav class="admin-links" aria-label="Admin sections">
+              <a href="/admin" aria-current={adminArea === "overview" ? "page" : undefined}>Overview</a>
+              {userCanModerateContent && <a href="/admin/moderation" aria-current={adminArea === "moderation" ? "page" : undefined}>Moderation</a>}
+              {userCanManageReviewers && <a href="/admin/volunteer-activity">Volunteer activity</a>}
+              {userCanManageReviewers && <a href="/admin/reviewers" aria-current={adminArea === "reviewers" ? "page" : undefined}>Reviewers</a>}
+              {userCanReviewProfiles && <a href="/admin/profiles" aria-current={adminArea === "profiles" ? "page" : undefined}>Profiles</a>}
+              {userCanUseDataArea && <a href="/admin/data" aria-current={adminArea === "data" ? "page" : undefined}>Data tools</a>}
+            </nav>
 
+            {adminArea === "overview" && <>
+            <h2 class="queue-title">Work queue</h2>
             <div class="admin-metrics">
+              {userCanModerateContent && <>
               <a href="/admin/moderation#community-updates">
                 <span>Community updates</span>
                 <strong>{pendingCommunityUpdateCount}</strong>
@@ -478,40 +453,41 @@ function profileTrafficDate(value = "") {
                 <span>Profile updates</span>
                 <strong>{pendingProfileUpdateSubmissionCount}</strong>
               </a>
-              <a href="/admin/profiles#profile-cleanup">
+              </>}
+              {userCanReviewProfiles && <a href="/admin/profiles#profile-cleanup">
                 <span>Profile cleanup</span>
-                <strong>{profileGaps.counts.total || 0}</strong>
-              </a>
+                <b>Open queue →</b>
+              </a>}
               {userCanManageReviewers && (
                 <a href="/admin/reviewers#reviewer-access">
                   <span>Reviewer applicants</span>
                   <strong>{volunteerReviewerCounts.pending || 0}</strong>
                 </a>
               )}
-              {userCanUseDataArea && (
+              {userCanEditOrganizations && (
               <a href="/admin/data#organizations-admin">
                 <span>Organizations</span>
-                <strong>{organizations.length}</strong>
+                <b>Open tools →</b>
               </a>
               )}
             </div>
+            </>}
 
-            <nav class="admin-links" aria-label="Admin sections">
+            <details class="admin-more">
+              <summary>More tools</summary>
+              <nav class="admin-links" aria-label="Additional admin tools">
               <a href="/volunteer/source-feed">Source feed</a>
-              <a class:list={[adminArea === "overview" && "active"]} href="/admin">Overview</a>
-              {userCanReviewProfiles && <a class:list={[adminArea === "profiles" && "active"]} href="/admin/profiles">Profiles</a>}
               {userCanEditProfiles && <a href="/admin/social-sharing">Social sharing</a>}
-              {userCanModerateContent && <a class:list={[adminArea === "moderation" && "active"]} href="/admin/moderation">Moderation</a>}
-              {userCanManageReviewers && <a class:list={[adminArea === "reviewers" && "active"]} href="/admin/reviewers">Reviewers</a>}
-              {userCanUseDataArea && <a class:list={[adminArea === "data" && "active"]} href="/admin/data">Data tools</a>}
               {userCanUseSourceDataTools && <a href="/admin/votes">Vote review</a>}
+              {userCanUseSourceDataTools && <a href="/admin/legislator-roster">Legislator roster check</a>}
               {userCanUseSourceDataTools && <a href="/admin/local-government">Local government</a>}
               {userCanEditProfiles && <a href="/volunteer/dashboard">Volunteer dashboard</a>}
               {userCanUseSourceDataTools && <a href="/admin/local-changes">Review local updates</a>}
               {userCanEditProfiles && <a href="/volunteer/meeting-decisions">Record a meeting decision</a>}
               {userCanUseSourceDataTools && <a href="/admin/meeting-decisions">Review meeting decisions</a>}
               {userCanManageReviewers && <a href="/admin/audit-log">Audit log</a>}
-            </nav>
+              </nav>
+            </details>
           </section>
 
           {showImportantDocsPanel && (
@@ -2145,7 +2121,7 @@ function profileTrafficDate(value = "") {
     </main>
     {pendingCommunityHasInstagramEmbeds && <script async src="https://www.instagram.com/embed.js"></script>}
     {pendingCommunityHasTikTokEmbeds && <script async src="https://www.tiktok.com/embed.js"></script>}
-    <script define:vars={{ organizationAdminData, candidateEndorsementOptions, billCommentOptions, billAdminData }}>
+    {(loadProfileTools || loadOrganizationTools || loadBillTools) && <script define:vars={{ organizationAdminData, candidateEndorsementOptions, billCommentOptions, billAdminData }}>
       const profileSearch = document.getElementById("gapProfileSearch");
       const profileValue = document.getElementById("gapProfileValue");
       const profileOptions = Array.from(
@@ -2546,7 +2522,7 @@ function profileTrafficDate(value = "") {
 
       endorsementCandidateSearch?.addEventListener("input", syncEndorsementCandidate);
       endorsementCandidateSearch?.form?.addEventListener("submit", syncEndorsementCandidate);
-    </script>
+    </script>}
     <SiteFooter />
   </body>
 </html>
@@ -2563,7 +2539,7 @@ function profileTrafficDate(value = "") {
   }
 
   .admin-hero {
-    align-items: end;
+    align-items: center;
     display: grid;
     gap: 24px;
     grid-template-columns: minmax(0, 1fr) minmax(280px, 360px);
@@ -2573,8 +2549,10 @@ function profileTrafficDate(value = "") {
     background: #ffffff;
     border: 1px solid #dbeafe;
     border-radius: 16px;
-    padding: 20px;
+    padding: 12px 16px;
   }
+
+  .session-card p { margin: 0 0 6px; overflow-wrap: anywhere; }
 
   .eyebrow {
     color: #6b4f2a;
@@ -2622,25 +2600,18 @@ function profileTrafficDate(value = "") {
   .admin-grid {
     display: grid;
     gap: 18px;
-    grid-template-columns: minmax(260px, 0.36fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  .admin-grid .panel:not(.admin-toc) {
-    grid-column: 2;
-  }
-
-  .admin-toc {
-    align-self: start;
-    grid-column: 1;
-    grid-row: 1;
-    position: sticky;
-    top: 18px;
-  }
+  .queue-title { margin-top: 20px; font-size: 1.2rem; }
+  .admin-more { margin-top: 14px; }
+  .admin-more summary { cursor: pointer; width: fit-content; font-weight: 850; }
+  .admin-more nav { margin-top: 10px; }
 
   .admin-metrics {
     display: grid;
     gap: 10px;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 135px), 1fr));
     margin: 16px 0;
   }
 
@@ -2668,7 +2639,8 @@ function profileTrafficDate(value = "") {
   }
 
   .admin-links {
-    display: grid;
+    display: flex;
+    flex-wrap: wrap;
     gap: 8px;
   }
 
@@ -2685,7 +2657,10 @@ function profileTrafficDate(value = "") {
     text-decoration: none;
   }
 
-  .admin-links a.active {
+  .admin-links a:hover,
+  .admin-metrics a:hover { border-color: #315d72; }
+
+  .admin-links a[aria-current="page"] {
     background: #1f2933;
     border-color: #1f2933;
     color: #ffffff;

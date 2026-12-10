@@ -1,4 +1,5 @@
 import { camelRow, localToday, localDateLabel } from './localDirectory.js';
+import { currentStateRolePredicate } from './currentStateRoster.js';
 
 export const peopleLevels = [{value:'',label:'State and local'}, {value:'state',label:'State roles'}, {value:'local',label:'Local roles'}];
 export const peopleKinds = [{value:'',label:'Officials and candidates'}, {value:'official',label:'Officials'}, {value:'candidate',label:'Candidates'}];
@@ -17,7 +18,7 @@ const countyCase = `CASE printf('%02d',CAST(r.countycode AS INTEGER)) ${['Belkna
 // state candidacy must not match the Local + Candidates combination by accident.
 const rolesCte = `WITH clock AS (SELECT ? AS today), roles AS (
  SELECT r.person_id,'state' AS level,'official' AS kind,
-  CASE WHEN r.active=1 AND p.is_current_legislator=1 AND r.session_year=(SELECT MAX(s.session_year) FROM d1_person_legislator_roles s WHERE s.person_id=r.person_id) THEN 'current' ELSE 'history' END AS status,
+  CASE WHEN ${currentStateRolePredicate("r")} THEN 'current' ELSE 'history' END AS status,
   CASE WHEN lower(r.legislativebody) IN ('h','house') THEN 'house' WHEN lower(r.legislativebody) IN ('s','senate') THEN 'senate' ELSE lower(r.legislativebody) END AS body,
   CASE WHEN lower(r.legislativebody) IN ('h','house') THEN 'State Representative' WHEN lower(r.legislativebody) IN ('s','senate') THEN 'State Senator' ELSE 'State legislator' END AS office,
   COALESCE(r.towns_represented,'') AS town,${countyCase} AS county,COALESCE(r.district,'') AS district,

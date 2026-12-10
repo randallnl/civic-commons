@@ -19,6 +19,7 @@ import {
   communityPath,
 } from "../lib/communitiesApi";
 import { countyImageUrl } from "../lib/communityImages";
+import { currentStateRolePredicate } from "../lib/currentStateRoster";
 import { getRecentOrganizationEndorsements, organizationPath } from "../lib/organizationsApi";
 import { profilePhotoUrl } from "../lib/photos";
 import { cleanText } from "../lib/text";
@@ -462,10 +463,10 @@ async function getCountyGroups() {
     ),
     db.prepare(
       `SELECT cc.name AS county, COUNT(*) AS representative_count
-       FROM d1_legislators r
+       FROM d1_person_legislator_roles r
        JOIN county_codes cc
          ON cc.source_county_id = CAST(r.countycode AS INTEGER)
-       WHERE r.active = 1
+       WHERE ${currentStateRolePredicate("r")}
          AND r.legislativebody = 'H'
        GROUP BY cc.name`,
     ),

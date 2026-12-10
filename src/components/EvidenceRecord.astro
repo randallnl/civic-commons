@@ -1,6 +1,7 @@
 ---
 import {evidenceKinds,evidenceIssues,evidencePolicies,actionStages} from '../lib/volunteerEvidence.js';
 import {safePublicUrl,localDateLabel} from '../lib/localDirectory.js';
+import EvidenceFreeStateThemes from './EvidenceFreeStateThemes.astro';
 const {entry,personName='',communityName='',publishedAt=''}=Astro.props;
 ---
 <article class="evidence-record">
@@ -9,6 +10,7 @@ const {entry,personName='',communityName='',publishedAt=''}=Astro.props;
  <p class="text">{entry.summary}</p>
  {entry.quote&&<blockquote>{entry.quote}</blockquote>}
  <p class="topics">{[evidenceIssues[entry.issue],evidencePolicies[entry.policy]].filter(Boolean).join(' · ')}</p>
+ <EvidenceFreeStateThemes themes={entry.freeStateThemes}/>
  <details><summary>Sources and context</summary>
   <p>{safePublicUrl(entry.sourceUrl)?<a href={safePublicUrl(entry.sourceUrl)} target="_blank" rel="noopener noreferrer">Open original source</a>:'Original source link unavailable — see supporting files'} · {entry.sourceLocation}</p>
   <p>Source captured or checked {localDateLabel(entry.capturedOn)}{publishedAt&&` · Published ${localDateLabel(publishedAt.slice(0,10))}`}</p>

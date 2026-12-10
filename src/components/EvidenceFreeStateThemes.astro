@@ -1,0 +1,14 @@
+---
+import {evidenceFreeStateThemes} from '../lib/volunteerEvidence.js';
+const {themes=[]}=Astro.props;
+const labels=Object.entries(evidenceFreeStateThemes).filter(([key])=>themes?.includes(key)).map(([,label])=>label);
+---
+{labels.length>0&&<div class="theme-tags">
+  <p><strong>Free State policy themes in this update</strong></p>
+  <ul>{labels.map(label=><li>{label}</li>)}</ul>
+</div>}
+<style>
+.theme-tags{font-size:.9rem;color:#435563;margin:12px 0}
+.theme-tags p{margin:0 0 4px}
+.theme-tags ul{margin:0;padding-inline-start:1.25rem}
+</style>

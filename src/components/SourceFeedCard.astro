@@ -1,6 +1,6 @@
 ---
 import {sourcePreview,feedMetadata,feedDate} from '../lib/sourceFeedPreviewDisplay.js';
-const {item,preview:rawPreview=null,canCreate=false}=Astro.props;
+const {item,preview:rawPreview=null,canCreate=false,reviewAction=null}=Astro.props;
 const preview=sourcePreview(rawPreview),meta=feedMetadata(item),published=feedDate(item.published),collected=feedDate(item.detected);
 ---
 <article class:list={['source-card',{'has-image':Boolean(preview?.imageUrl)}]} data-source-preview={item.id} data-preview-ready={preview?'true':'false'}>
@@ -10,7 +10,9 @@ const preview=sourcePreview(rawPreview),meta=feedMetadata(item),published=feedDa
   <h2><a class="preview-title" href={item.url} target="_blank" rel="noopener noreferrer">{preview?.title||item.title}</a></h2>
   <p class="preview-description" hidden={!preview?.description&&!item.excerpt}>{preview?.description||item.excerpt}</p>
   <p class="source-dates">{published&&<span>Published <time datetime={published.iso}>{published.label}</time></span>}{collected&&<span>Collected <time datetime={collected.iso}>{collected.label}</time></span>}</p>
-  <div class="actions source-actions"><a href={item.url} target="_blank" rel="noopener noreferrer">Open {meta.host||'original source'} ↗</a>{canCreate&&<a class="button secondary" href={`/volunteer/source-feed/${item.id}`}>Create update</a>}</div>
+  <div class="actions source-actions"><a href={item.url} target="_blank" rel="noopener noreferrer">Open {meta.host||'original source'} ↗</a>{canCreate&&<a class="button secondary" href={`/volunteer/source-feed/${item.id}`}>Create update</a>}
+   {reviewAction && <form method="post"><input type="hidden" name="item" value={item.id}/><button class="button secondary" type="submit" name="action" value={reviewAction}>{reviewAction==='restore'?'Restore':'Archive'}</button></form>}
+  </div>
   <details class="source-details"><summary>Collected details</summary><p class="hint">Preview metadata comes from the linked page. Neither the preview nor the collected excerpt has been reviewed as evidence. Dates above use Eastern time.</p><p><strong>Collected title:</strong> {item.title}</p>{item.excerpt&&<p class="note">{item.excerpt}</p>}<p class="source-url">{item.url}</p></details>
   <p class="preview-status hint" role="status" aria-live="polite"></p>
  </div>

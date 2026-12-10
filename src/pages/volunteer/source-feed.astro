@@ -9,19 +9,34 @@ import SourceFeedCard from '../../components/SourceFeedCard.astro';
 import {getCachedArticlePreviews} from '../../lib/articlePreviews.js';
 import { sourceLink, watchSources, watchTopic } from '../../lib/watchSources.js';
 
+import { listFeedItems, setSourceArchived } from '../../lib/sourceFeedArchive.js';
+
 const session = await currentAdminSession(Astro.request);
 if (!session) return new Response(null, { status:303, headers:{Location:'/volunteer/sign-in','Cache-Control':'no-store'} });
 Astro.response.headers.set('Cache-Control','private, no-store');
+const canMaintainFeed = canSubmitLocalChanges(session);
 const db = env.d1_db;
 const params = Astro.url.searchParams;
 const selected = watchSources.find(s => s.id === params.get('source'));
-const all = params.get('view') === 'all';
+const view = ['all','archive'].includes(params.get('view')) ? params.get('view') : 'flagged';
 const page = Math.max(1,Math.min(100000,parseInt(params.get('page') || '1',10) || 1));
 let error = '', items = [], checks = [];
 try {
   if (Astro.request.method === 'POST') {
     if (Astro.request.headers.get('Origin') !== Astro.url.origin) return new Response('Invalid origin',{status:403});
     const form = await Astro.request.formData();
+    const action = form.get('action');
+    if (action === 'archive' || action === 'restore') {
+      if (!canMaintainFeed) return new Response('Approved volunteer access required',{status:403});
+      const id = Number(form.get('item'));
+      if (!Number.isSafeInteger(id) || id <= 0) return new Response('Invalid item',{status:400});
+      await setSourceArchived(db,id,action === 'archive');
+      const destination = new URL(Astro.url);
+      destination.searchParams.delete('saved');
+      destination.searchParams.set('review',action);
+      return Astro.redirect(destination.pathname+destination.search,303);
+    }
+    if (action && action !== 'add') return new Response('Invalid action',{status:400});
     const source = watchSources.find(s=>s.id === form.get('source'));
     const value = String(form.get('url') || '').trim();
     const title = String(form.get('title') || '').trim();
@@ -33,14 +48,16 @@ try {
       const result = await db.prepare(`INSERT INTO source_watch_items(source,url,title,excerpt,topic,fingerprint)
         VALUES(?,?,?,'',?,'manual') ON CONFLICT(source,url) DO NOTHING`)
         .bind(source.id,url,title,watchTopic(title) || 'Volunteer flag').run();
-      return Astro.redirect('/volunteer/source-feed?view=all&source='+source.id+'&saved='+(result.meta.changes?'new':'existing'),303);
+      const archived = await db.prepare(`SELECT 1 FROM source_watch_items i
+        JOIN source_watch_archive a ON a.review_url=i.review_url WHERE i.source=? AND i.url=?`)
+        .bind(source.id,url).first();
+      const destination = new URLSearchParams({view:archived?'archive':'all',source:source.id,
+        saved:archived?'archived':result.meta.changes?'new':'existing'});
+      return Astro.redirect('/volunteer/source-feed?'+destination,303);
     }
   }
-  const where = [all ? '' : "topic <> ''", selected ? 'source = ?' : ''].filter(Boolean);
-  const query = 'SELECT * FROM source_watch_items '+(where.length?'WHERE '+where.join(' AND '):'')+
-    ' ORDER BY detected DESC,id DESC LIMIT 41 OFFSET ?';
   [items,checks] = await Promise.all([
-    db.prepare(query).bind(...(selected?[selected.id]:[]),(page-1)*40).all().then(r=>r.results),
+    listFeedItems(db,view,selected?.id,page),
     db.prepare('SELECT * FROM source_watch_checks').all().then(r=>r.results)
   ]);
 } catch (e) {
@@ -49,7 +66,7 @@ try {
   Astro.response.status = 503;
 }
 const previews=await getCachedArticlePreviews(items.slice(0,40).map(item=>item.url));
-const pageLink = n => '?'+new URLSearchParams({view:all?'all':'flagged',source:selected?.id||'',page:String(n)});
+const pageLink = n => '?'+new URLSearchParams({view,source:selected?.id||'',page:String(n)});
 ---
 <Layout title="Source feed" privatePage>
   <VolunteerNav session={session}/>
@@ -57,24 +74,20 @@ const pageLink = n => '?'+new URLSearchParams({view:all?'all':'flagged',source:s
     <p>Review public updates for candidate announcements, endorsements, and canvassing notices. Check the original source before using an item as evidence.</p>
   </header>
   {error && <p class="notice" role="alert">{error}</p>}
-  {params.has('saved') && <p role="status">{params.get('saved')==='new'?'Link added to the feed.':'This link is already in the feed.'}</p>}
+  {params.has('saved') && <p role="status">{params.get('saved')==='new'?'Link added to the feed.':params.get('saved')==='archived'?'This link is already archived.':'This link has already been collected.'}</p>}
+  {['archive','restore'].includes(params.get('review')) && <p role="status">{params.get('review')==='archive'?'Item archived for everyone.':'Item restored to the feed.'}</p>}
+  <a class="rail-jump" href="#source-links">Jump to source links</a>
+  <div class="feed-layout"><div class="feed-main">
   <form class="filters" method="get">
-    <label>Show<select name="view"><option value="flagged" selected={!all}>Flagged updates</option><option value="all" selected={all}>All updates</option></select></label>
+    <label>Show<select name="view"><option value="flagged" selected={view==="flagged"}>Flagged updates</option><option value="all" selected={view==="all"}>All active updates</option><option value="archive" selected={view==="archive"}>Archive</option></select></label>
     <label>Source<select name="source"><option value="">All sources</option>{watchSources.map(s=><option value={s.id} selected={selected?.id===s.id}>{s.name}</option>)}</select></label>
     <button>Apply filters</button>
   </form>
   <section aria-label="Collected updates" class="listing">
-    {items.slice(0,40).map(item=><SourceFeedCard item={item} preview={previews.get(item.url)} canCreate={canSubmitLocalChanges(session)}/>)}
-    {!items.length && !error && <p class="empty">No updates match this view yet. Check source coverage below for the latest collection status.</p>}
+    {items.slice(0,40).map(item=><SourceFeedCard reviewAction={canMaintainFeed?(view==="archive"?"restore":"archive"):null} item={item} preview={previews.get(item.url)} canCreate={canMaintainFeed}/>)}
+    {!items.length && !error && <p class="empty">{view==="archive"?"No archived updates match this view.":"No active updates match this view."}</p>}
   </section>
   <nav class="actions" aria-label="Feed pages">{page>1&&<a href={pageLink(page-1)}>Newer updates</a>}{items.length>40&&<a href={pageLink(page+1)}>Older updates</a>}</nav>
-  <details class="panel"><summary>Source coverage ({watchSources.length})</summary>
-    <p>Each source is checked about once an hour. When a platform hides posts or blocks collection, open its link to review it and add a public update below.</p>
-    <ul>{watchSources.map(s=>{
-      const check = checks.find(c=>c.source===s.id);
-      return <li><a href={s.url} rel="noreferrer">{s.name}</a><small>{check?check.status+' · '+check.checked+' UTC':'Awaiting first check'}</small></li>;
-    })}</ul>
-  </details>
   <details class="panel" open={Astro.response.status===400}><summary>Add a source link</summary>
     <form method="post">
       <label>Source<select name="source" required><option value="">Choose a source</option>{watchSources.map(s=><option value={s.id} selected={selected?.id===s.id}>{s.name}</option>)}</select></label>
@@ -83,8 +96,22 @@ const pageLink = n => '?'+new URLSearchParams({view:all?'all':'flagged',source:s
       <button>Add link</button>
     </form>
   </details>
+  </div>
+  <aside class="source-rail panel" aria-labelledby="source-links"><h2 id="source-links">Source links</h2>
+    <p>Each source is checked about once an hour. When a platform hides posts or blocks collection, use its link to review it directly.</p>
+    <ul>{watchSources.map(s=>{
+      const check = checks.find(c=>c.source===s.id);
+      return <li><a href={s.url} target="_blank" rel="noopener noreferrer">{s.name}</a><small>{check?check.status+' · '+check.checked+' UTC':'Awaiting first check'}</small></li>;
+    })}</ul>
+  </aside>
+  </div>
 </Layout>
 <style>
+  .feed-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(215px,26%);gap:24px;align-items:start}
+  .feed-main{min-width:0}.feed-layout .source-rail{margin:0;padding:18px;overflow-wrap:anywhere}
+  .source-rail h2{margin:0}.source-rail p,.source-rail li{font-size:.9rem}
+  .rail-jump{display:none}
+  @media(max-width:800px){.rail-jump{display:inline-block;margin-bottom:1rem}.feed-layout{grid-template-columns:minmax(0,1fr)}}
   .listing{margin-top:24px}
   ul{padding-left:1.3rem}li{margin:.65rem 0}li small{display:block;color:#53616c}
 </style>

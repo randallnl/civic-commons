@@ -351,7 +351,9 @@ export async function upsertPersonFromLegislator(identifier, db = adminDb()) {
          slug, party, email, photo_url, is_current_legislator, is_2026_legislator,
          is_free_stater, source, updated_at
        )
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'd1_legislators', CURRENT_TIMESTAMP)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+         CASE WHEN EXISTS (SELECT 1 FROM d1_person_legislator_roles WHERE session_year > 2026) THEN 0 ELSE ? END,
+         ?, ?, 'd1_legislators', CURRENT_TIMESTAMP)
        ON CONFLICT(gc_personid) DO UPDATE SET
          employeeno = excluded.employeeno,
          firstname = excluded.firstname,
@@ -361,8 +363,12 @@ export async function upsertPersonFromLegislator(identifier, db = adminDb()) {
          party = excluded.party,
          email = excluded.email,
          photo_url = COALESCE(NULLIF(excluded.photo_url, ''), d1_people.photo_url),
-         is_current_legislator = excluded.is_current_legislator,
-         is_2026_legislator = excluded.is_2026_legislator,
+         is_current_legislator = CASE
+           WHEN EXISTS (SELECT 1 FROM d1_person_legislator_roles WHERE session_year > 2026) THEN d1_people.is_current_legislator
+           ELSE excluded.is_current_legislator END,
+         is_2026_legislator = CASE
+           WHEN EXISTS (SELECT 1 FROM d1_person_legislator_roles WHERE session_year > 2026) THEN d1_people.is_2026_legislator
+           ELSE excluded.is_2026_legislator END,
          is_free_stater = CASE WHEN excluded.is_free_stater = 1 THEN 1 ELSE d1_people.is_free_stater END,
          updated_at = CURRENT_TIMESTAMP`,
     )
@@ -451,7 +457,9 @@ async function upsertLegislatorRole(personId, rep, db) {
          person_id, gc_personid, employeeno, legislativebody, countycode,
          district, seatno, active, session_year, updated_at
        )
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 2026, CURRENT_TIMESTAMP)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?,
+         CASE WHEN EXISTS (SELECT 1 FROM d1_person_legislator_roles WHERE session_year > 2026) THEN 0 ELSE ? END,
+         2026, CURRENT_TIMESTAMP)`,
     )
     .bind(
       personId,

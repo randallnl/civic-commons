@@ -5,6 +5,7 @@ import { ensureArticlePreviewColumns } from "./articlePreviews";
 import { ensureGradeCacheColumns } from "./gradeCache";
 import { ensureGradeVoteSelectionOverrideTable } from "./gradeVoteOverrides";
 import { candidateRoleVisibilitySql } from "./candidateVisibility";
+import { currentStateRolePredicate, currentStateRosterSql } from "./currentStateRoster";
 import {
   getCivicData,
   hasUsableCivicLocation,
@@ -1586,7 +1587,8 @@ async function handleRepProfile(request, env) {
 
   const legislator = await env.DB.prepare(`
     SELECT
-      l.personid AS id,
+      COALESCE(l.personid, people.slug) AS id,
+      people.id AS personId,
       l.personid,
       l.employeeno,
       people.slug AS slug,
@@ -1600,7 +1602,7 @@ async function handleRepProfile(request, env) {
         WHEN 'H' THEN 'House'
         ELSE l.legislativebody
       END AS chamber,
-      l.firstname || ' ' || l.lastname AS name,
+      l.name,
       people.name_aliases AS name_aliases,
       l.firstname,
       l.lastname,
@@ -1639,7 +1641,7 @@ async function handleRepProfile(request, env) {
       people.bluesky_url,
       COALESCE(NULLIF(people.photo_url, ''), p.photo_url, '') AS photo,
       l.database_name
-    FROM d1_legislators l
+    FROM (${currentStateRosterSql}) l
     LEFT JOIN d1_district_mapping dm
       ON (
         (
@@ -1657,9 +1659,7 @@ async function handleRepProfile(request, env) {
       )
     LEFT JOIN d1_legislator_photos p
       ON p.employeeno = l.employeeno
-    LEFT JOIN d1_people people
-      ON people.gc_personid = l.personid
-      OR people.employeeno = l.employeeno
+    JOIN d1_people people ON people.id = l.person_id
     WHERE l.active = 1
       AND ${
         isNumeric
@@ -1684,11 +1684,11 @@ async function handleRepProfile(request, env) {
     return json({ error: "Representative not found." }, 404);
   }
 
-  const personId = await unifiedPersonIdForLegislator(env, legislator);
+  const personId = legislator.personId;
 
   const [voteHistory, relatedArticles, electionHistory] = await Promise.all([
-    getVoteHistoryForRep(env, legislator.employeeno, voteLimit, {term: url.searchParams.get("term"), body: url.searchParams.get("body")}),
-    getArticlesForLegislator(env, legislator.personid, legislator.employeeno, 10),
+    legislator.employeeno ? getVoteHistoryForRep(env, legislator.employeeno, voteLimit, {term: url.searchParams.get("term"), body: url.searchParams.get("body")}) : [],
+    legislator.personid || legislator.employeeno ? getArticlesForLegislator(env, legislator.personid ?? null, legislator.employeeno ?? null, 10) : [],
     getElectionHistoryForPerson(env, personId),
   ]);
 
@@ -1760,7 +1760,7 @@ function buildGeneralCourtUrl(rep) {
     return `https://www.gencourt.state.nh.us/senate/members/webpages/district${rep.raw_district}.aspx`;
   }
 
-  return `https://www.gencourt.state.nh.us/house/members/member.aspx?pid=${rep.personid}`;
+  return rep.personid ? `https://www.gencourt.state.nh.us/house/members/member.aspx?pid=${rep.personid}` : null;
 }
 
 async function handleCommunities(request, env) {
@@ -2187,7 +2187,7 @@ async function getHouseRepresentativeCountsForCounty(env, countyNumber) {
     SELECT
       CAST(l.district AS INTEGER) AS district_number,
       COUNT(*) AS representative_count
-    FROM d1_legislators l
+    FROM (${currentStateRosterSql}) l
     WHERE l.active = 1
       AND l.legislativebody = 'H'
       AND CAST(l.countycode AS INTEGER) = ?
@@ -2650,7 +2650,9 @@ async function getRepresentativesForDistrict(env, district) {
 
   let sql = `
     SELECT
-      l.personid AS id,
+      COALESCE(l.personid, people.slug) AS id,
+      people.id AS personId,
+      people.slug AS slug,
       l.personid,
       l.employeeno,
       CASE l.legislativebody
@@ -2658,7 +2660,7 @@ async function getRepresentativesForDistrict(env, district) {
         WHEN 'H' THEN 'House'
         ELSE l.legislativebody
       END AS chamber,
-      l.firstname || ' ' || l.lastname AS name,
+      l.name,
       l.firstname,
       l.lastname,
       l.party,
@@ -2675,12 +2677,10 @@ async function getRepresentativesForDistrict(env, district) {
       l.emailaddress AS email,
       l.district AS raw_district,
       l.countycode
-    FROM d1_legislators l
+    FROM (${currentStateRosterSql}) l
     LEFT JOIN d1_legislator_photos p
       ON p.employeeno = l.employeeno
-    LEFT JOIN d1_people people
-      ON people.gc_personid = l.personid
-      OR people.employeeno = l.employeeno
+    JOIN d1_people people ON people.id = l.person_id
     WHERE l.active = 1
       AND l.legislativebody = ?
       AND CAST(l.district AS INTEGER) = ?
@@ -3279,8 +3279,7 @@ function candidateBaseCte({ includeInactive = false } = {}) {
     WITH active_legislator_roles AS (
       SELECT *
       FROM d1_person_legislator_roles
-      WHERE active = 1
-        AND session_year = 2026
+      WHERE ${currentStateRolePredicate("d1_person_legislator_roles")}
     ),
     candidate_base AS (
       SELECT
@@ -3599,24 +3598,6 @@ async function unifiedPersonIdForCandidate(env, candidate = {}) {
   }
 }
 
-async function unifiedPersonIdForLegislator(env, legislator = {}) {
-  if (!legislator?.personid && !legislator?.employeeno) return null;
-  try {
-    const row = await env.DB.prepare(
-      `SELECT id
-       FROM d1_people
-       WHERE gc_personid = ?
-          OR employeeno = ?
-       LIMIT 1`,
-    )
-      .bind(legislator.personid || null, legislator.employeeno || null)
-      .first();
-    return row?.id || null;
-  } catch {
-    return null;
-  }
-}
-
 async function getArticlesForLegislator(env, personid, employeeno, limit = 10) {
   const result = await env.DB.prepare(`
     SELECT DISTINCT
@@ -3654,14 +3635,16 @@ async function handleTownSearch(request, env) {
 
   const reps = await env.DB.prepare(`
     SELECT
-      r.personid AS id,
+      COALESCE(r.personid, people.slug) AS id,
+      people.id AS personId,
+      people.slug AS slug,
       r.employeeno,
       CASE r.legislativebody
         WHEN 'S' THEN 'Senate'
         WHEN 'H' THEN 'House'
         ELSE r.legislativebody
       END AS chamber,
-      r.firstname || ' ' || r.lastname AS name,
+      r.name,
       r.firstname,
       r.lastname,
       r.party,
@@ -3682,12 +3665,10 @@ async function handleTownSearch(request, env) {
       r.emailaddress AS email,
       '' AS phone,
       COALESCE(NULLIF(people.photo_url, ''), p.photo_url, '') AS photo
-    FROM d1_legislators r
+    FROM (${currentStateRosterSql}) r
     LEFT JOIN d1_legislator_photos p
       ON r.employeeno = p.employeeno
-    LEFT JOIN d1_people people
-      ON people.gc_personid = r.personid
-      OR people.employeeno = r.employeeno
+    JOIN d1_people people ON people.id = r.person_id
     LEFT JOIN d1_district_mapping dm
       ON (
         (
@@ -3756,7 +3737,7 @@ async function handleReps(request, env) {
 
   if (q) {
     where.push(`(
-      LOWER(r.firstname || ' ' || r.lastname) LIKE LOWER(?)
+      LOWER(r.name) LIKE LOWER(?)
       OR LOWER(r.lastname) LIKE LOWER(?)
       OR LOWER(COALESCE(dm.counties_represented, '')) LIKE LOWER(?)
       OR LOWER(COALESCE(dm.communities_represented, r.city, '')) LIKE LOWER(?)
@@ -3788,12 +3769,10 @@ async function handleReps(request, env) {
 
   const whereSql = where.join("\n      AND ");
   const baseFrom = `
-    FROM d1_legislators r
+    FROM (${currentStateRosterSql}) r
     LEFT JOIN d1_legislator_photos p
       ON r.employeeno = p.employeeno
-    LEFT JOIN d1_people people
-      ON people.gc_personid = r.personid
-      OR people.employeeno = r.employeeno
+    JOIN d1_people people ON people.id = r.person_id
     LEFT JOIN county_codes cc
       ON CAST(r.countycode AS INTEGER) = cc.source_county_id
     LEFT JOIN d1_district_mapping dm
@@ -3816,7 +3795,8 @@ async function handleReps(request, env) {
 
   const reps = await env.DB.prepare(`
     SELECT
-      r.personid AS id,
+      COALESCE(r.personid, people.slug) AS id,
+      people.id AS personId,
       r.personid,
       r.employeeno,
       people.slug AS slug,
@@ -3826,7 +3806,7 @@ async function handleReps(request, env) {
         ELSE r.legislativebody
       END AS chamber,
       r.legislativebody AS body,
-      r.firstname || ' ' || r.lastname AS name,
+      r.name,
       people.name_aliases AS name_aliases,
       r.firstname,
       r.lastname,
@@ -5168,12 +5148,13 @@ async function findHouseRepsFromDistrictMappings(env, districts) {
   for (const district of districts) {
     const result = await env.DB.prepare(`
       SELECT
-        l.personid AS id,
+        COALESCE(l.personid, people.slug) AS id,
+        people.id AS personId,
         l.personid,
         l.employeeno,
         people.slug AS slug,
         'House' AS chamber,
-        l.firstname || ' ' || l.lastname AS name,
+        l.name,
         people.name_aliases AS name_aliases,
         l.firstname,
         l.lastname,
@@ -5195,16 +5176,14 @@ async function findHouseRepsFromDistrictMappings(env, districts) {
         l.emailaddress AS email,
         '' AS phone,
         COALESCE(NULLIF(people.photo_url, ''), p.photo_url, '') AS photo
-      FROM d1_legislators l
+      FROM (${currentStateRosterSql}) l
       LEFT JOIN d1_district_mapping dm
         ON dm.body = 'H'
         AND CAST(l.countycode AS INTEGER) = dm.county
         AND CAST(l.district AS INTEGER) = dm.district
       LEFT JOIN d1_legislator_photos p
         ON p.employeeno = l.employeeno
-      LEFT JOIN d1_people people
-        ON people.gc_personid = l.personid
-        OR people.employeeno = l.employeeno
+      JOIN d1_people people ON people.id = l.person_id
       WHERE l.active = 1
         AND l.legislativebody = 'H'
         AND CAST(l.countycode AS INTEGER) = ?
@@ -5225,12 +5204,13 @@ async function findSenators(env, senate) {
 
   const result = await env.DB.prepare(`
     SELECT
-      l.personid AS id,
+      COALESCE(l.personid, people.slug) AS id,
+      people.id AS personId,
       l.personid,
       l.employeeno,
       people.slug AS slug,
       'Senate' AS chamber,
-      l.firstname || ' ' || l.lastname AS name,
+      l.name,
       people.name_aliases AS name_aliases,
       l.firstname,
       l.lastname,
@@ -5252,15 +5232,13 @@ async function findSenators(env, senate) {
       l.emailaddress AS email,
       '' AS phone,
       COALESCE(NULLIF(people.photo_url, ''), p.photo_url, '') AS photo
-    FROM d1_legislators l
+    FROM (${currentStateRosterSql}) l
     LEFT JOIN d1_district_mapping dm
       ON dm.body = 'S'
       AND CAST(l.district AS INTEGER) = dm.district
     LEFT JOIN d1_legislator_photos p
       ON p.employeeno = l.employeeno
-    LEFT JOIN d1_people people
-      ON people.gc_personid = l.personid
-      OR people.employeeno = l.employeeno
+    JOIN d1_people people ON people.id = l.person_id
     WHERE l.active = 1
       AND l.legislativebody = 'S'
       AND CAST(l.district AS INTEGER) = ?

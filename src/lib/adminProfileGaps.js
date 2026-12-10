@@ -1,4 +1,5 @@
 import { env } from "cloudflare:workers";
+import { currentStateRolePredicate, currentStateRosterSql } from "./currentStateRoster";
 import {
   profileReviewKey,
   profileReviewMap,
@@ -103,34 +104,27 @@ async function getRepresentativeGaps(db, { missing, office, limit }) {
 
   const result = await db
     .prepare(
-      `SELECT
-         l.personid,
-         l.employeeno,
-         l.firstname,
-         l.lastname,
-         l.legislativebody,
-         l.party,
-         l.district,
-         l.emailaddress,
-         COALESCE(p.photo_url, '') AS photo_url
-       FROM d1_legislators l
+      `WITH roster AS (
+         SELECT l.*, person.slug, COALESCE(NULLIF(TRIM(person.photo_url), ''), p.photo_url, '') AS photo_url
+         FROM (${currentStateRosterSql}) l
+         JOIN d1_people person ON person.id = l.person_id
        LEFT JOIN d1_legislator_photos p
          ON p.employeeno = l.employeeno
-       WHERE l.active = 1
-         AND (? = '' OR l.legislativebody = ?)
+       )
+       SELECT l.*
+       FROM roster l
+       WHERE (? = '' OR l.legislativebody = ?)
          AND (
            ? = 'any'
            OR (? = 'photo' AND (
-             p.photo_url IS NULL
-             OR TRIM(p.photo_url) = ''
-             OR TRIM(p.photo_url) IN (?, ?)
+             TRIM(l.photo_url) = ''
+             OR TRIM(l.photo_url) IN (?, ?)
            ))
            OR (? = 'email' AND (l.emailaddress IS NULL OR TRIM(l.emailaddress) = ''))
          )
          AND (
-           p.photo_url IS NULL
-           OR TRIM(p.photo_url) = ''
-           OR TRIM(p.photo_url) IN (?, ?)
+           TRIM(l.photo_url) = ''
+           OR TRIM(l.photo_url) IN (?, ?)
            OR l.emailaddress IS NULL
            OR TRIM(l.emailaddress) = ''
          )
@@ -152,10 +146,10 @@ async function getRepresentativeGaps(db, { missing, office, limit }) {
     .all();
 
   return (result.results || []).map((row) => {
-    const name = cleanText(`${row.firstname || ""} ${row.lastname || ""}`.trim());
+    const name = cleanText(row.name);
     return {
       type: "representative",
-      key: row.personid,
+      key: row.personid || row.slug,
       name,
       photoUrl: hasUsefulPhoto(row.photo_url) ? cleanText(row.photo_url) : "",
       party: cleanText(row.party || ""),
@@ -168,7 +162,7 @@ async function getRepresentativeGaps(db, { missing, office, limit }) {
         row.legislativebody === "S" ? "Senate" : "House",
         row.district && `District ${row.district}`,
       ].filter(Boolean).join(" · "),
-      profilePath: `/people/${encodeURIComponent(row.personid)}`,
+      profilePath: `/people/${encodeURIComponent(row.slug)}`,
       missing: {
         photo: !hasUsefulPhoto(row.photo_url),
         email: !String(row.emailaddress || "").trim(),
@@ -209,8 +203,7 @@ async function getCandidateGaps(db, { missing, office, limit }) {
            AND cr.election_year = 2026
          LEFT JOIN d1_person_legislator_roles lr
            ON lr.person_id = p.id
-           AND lr.active = 1
-           AND lr.session_year = 2026
+           AND ${currentStateRolePredicate("lr")}
          LEFT JOIN county_codes cc
            ON cc.source_county_id = CAST(lr.countycode AS INTEGER)
            OR LOWER(cc.name) = LOWER(cr.county)

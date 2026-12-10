@@ -8,8 +8,10 @@ import EvidenceSourceComparison from '../../../components/EvidenceSourceComparis
 import EvidenceDuplicateReview from '../../../components/EvidenceDuplicateReview.astro';
 import {currentAdminSession} from '../../../lib/adminAuth';
 import {canReviewLocalChanges} from '../../../lib/localChangeReview.js';
-import {getEvidence,evidenceReviewContext,correctionFields,evidenceStateLabel,evidenceRoleOptions,evidenceHistory,canWorkInTown,evidenceKinds,evidenceIssues,evidencePolicies,evidenceStates,actionStages} from '../../../lib/volunteerEvidence.js';
-import {localToday} from '../../../lib/localDirectory.js';
+import {getEvidence,evidenceReviewContext,correctionFields,evidenceStateLabel,evidenceRoleOptions,evidenceHistory,canWorkInTown,evidenceKinds,evidenceIssues,evidencePolicies,evidenceFreeStateThemes,actionStages} from '../../../lib/volunteerEvidence.js';
+import {localToday,safePublicUrl} from '../../../lib/localDirectory.js';
+import {profilePhotoUrl} from '../../../lib/photos.js';
+import profileIcon from '../../../assets/profile icon.png';
 const session=await currentAdminSession(Astro.request);Astro.response.headers.set('Cache-Control','no-store');if(!session)return Astro.redirect('/volunteer/sign-in',303);
 let row;try{row=await getEvidence(env.d1_db,session,Number(Astro.params.id));}catch(e){if(e.status)return new Response(e.message,{status:e.status});throw e;}
 const own=row.owner===session.email.toLowerCase(),reviewer=canReviewLocalChanges(session),allowed=await canWorkInTown(env.d1_db,session,row.community_id),editable=own&&allowed&&row.status!=='pending'&&!row.duplicate_of;
@@ -17,24 +19,86 @@ const reviewContext=reviewer?await evidenceReviewContext(env.d1_db,session,row.i
 const roles=await evidenceRoleOptions(env.d1_db,row.person_id),history=await evidenceHistory(env.d1_db,session,row.id),d=row.draft;
 const files=(await env.d1_db.prepare('SELECT id,filename,content_type,size FROM volunteer_evidence_files WHERE evidence_id=? ORDER BY created_at,id').bind(row.id).all()).results;
 const config={id:row.id,version:row.version,published:Boolean(row.published)};
+const today=localToday(),photo=profilePhotoUrl(safePublicUrl(row.photo_url))||profileIcon.src;
+const sourceLocations={recording:'Timestamp or range',comment:'Author and thread location',article:'Author and article section',document:'Page or agenda item'};
+const needsDetails=row.reviewFields.some(field=>['role','dates','account','stage','context'].includes(field));
 ---
-<Layout title={`Update: ${row.display_name}`} privatePage><VolunteerNav session={session}/><header>{reviewer&&<p><a href="/volunteer/evidence?queue=1">← Back to review queue</a></p>}<p class="eyebrow">{row.community_name} · {evidenceStateLabel(row)}</p><h1>{row.display_name}</h1><p><a href={`/people/${row.slug}`}>Open shared profile</a> · <a href={roles.some(r=>r.key.startsWith('local-'))?`/volunteer/local-government?personId=${row.person_id}`:'/admin/profiles'}>Profile and role tasks</a></p></header><p id="evidence-status" role="status" aria-live="polite"></p>
+<Layout title={`Update: ${row.display_name}`} privatePage><VolunteerNav session={session}/>
+<header>
+  {reviewer&&<p><a href="/volunteer/evidence?queue=1">← Back to review queue</a></p>}
+  <div class="evidence-person">
+    <img id="evidence-portrait" src={photo} data-fallback={profileIcon.src} alt="" width="64" height="80" />
+    <div>
+      <p class="eyebrow">{row.community_name} · {evidenceStateLabel(row)}</p>
+      <h1>{row.display_name}</h1>
+      <p><a href={`/people/${row.slug}`}>Open shared profile</a> · <a href={roles.some(r=>r.key.startsWith('local-'))?`/volunteer/local-government?personId=${row.person_id}`:'/admin/profiles'}>Profile and role tasks</a></p>
+    </div>
+  </div>
+</header>
+<p id="evidence-status" role="status" aria-live="polite"></p>
 {row.sourceOrigin&&<details class="panel source-origin"><summary>Original source-feed reference</summary><p class="hint">Saved when this update was started. The feed may change later. This collected reference is private and has not been verified by publication of this update.</p><p><strong>{row.sourceOrigin.sourceName}</strong> · {row.sourceOrigin.title}</p>{row.sourceOrigin.excerpt&&<p class="note">{row.sourceOrigin.excerpt}</p>}<p><a href={row.sourceOrigin.url} target="_blank" rel="noopener noreferrer">Open captured source link</a> · <a href={`/volunteer/source-feed/${row.source_item_id}`}>View source and your related updates</a></p></details>}
 {row.duplicate_of&&<p class="notice">This update is linked as a duplicate of submission #{row.duplicate_of}. Its sources and history are retained. Request help below if the link needs correction.</p>}
 {row.review_note&&<aside class="notice"><strong>Reviewer feedback</strong>{row.reviewFields.length>0&&<ul>{row.reviewFields.map(field=><li>{correctionFields[field]}</li>)}</ul>}<p class="note">{row.review_note}</p></aside>}
 {row.published&&<details class="panel"><summary>Currently published version</summary><p>It remains live while a correction is drafted or reviewed.</p><EvidenceRecord entry={row.published} personName={row.display_name} communityName={row.community_name} publishedAt={row.published_at}/></details>}
 {editable?<form id="evidence-form" class="panel">
-<h2>{row.published?'Prepare a correction':'Add an update'}</h2>
-<div class="grid"><label>What are you adding?<select name="kind">{Object.entries(evidenceKinds).map(([v,label])=><option value={v} selected={d.kind===v}>{label}</option>)}</select></label><label>Office, term, or election<select name="roleKey">{roles.map(r=><option value={r.key} selected={d.roleKey===r.key}>{r.label}</option>)}</select></label></div>
-<label>Short title<input name="title" value={d.title} maxlength="300" required/></label><div class="grid"><label>Event or publication date<input type="date" name="eventDate" value={d.eventDate} max={localToday()} required/></label><label>Source captured or checked on<input type="date" name="capturedOn" value={d.capturedOn} max={localToday()} required/></label></div>
-<label>Original source link<input name="sourceUrl" type="url" value={d.sourceUrl} maxlength="2048" placeholder="https://…"/><span class="hint">If unavailable, attach a screenshot or document and explain the missing link in the reviewer note.</span></label>
-<label><span id="source-location-label">Timestamp, page, or location</span><input name="sourceLocation" value={d.sourceLocation} maxlength="500" required placeholder="00:42:15–00:44:00, page 4, or author and thread position"/></label>
-<label>What did this person say or do?<textarea name="summary" rows="4" maxlength="5000" required>{d.summary}</textarea><span class="hint">Summarize only what the source establishes. Put quotations and impact analysis in their own fields.</span></label>
-<label>Action status<select name="stage">{Object.entries(actionStages).map(([v,label])=><option value={v} selected={d.stage===v}>{label}</option>)}</select></label>
-<details open={Boolean(d.quote||d.issue||d.policy||d.context||d.reviewerNote)}><summary>Quotation, topics, and context</summary><label>Exact quotation<textarea name="quote" rows="3" maxlength="3000">{d.quote}</textarea></label><div class="grid"><label>Service or issue<select name="issue"><option value="">Not selected</option>{Object.entries(evidenceIssues).map(([v,label])=><option value={v} selected={d.issue===v}>{label}</option>)}</select></label><label>Policy action<select name="policy"><option value="">Not selected</option>{Object.entries(evidencePolicies).map(([v,label])=><option value={v} selected={d.policy===v}>{label}</option>)}</select></label></div><label>Community impact and context<textarea name="context" rows="3" maxlength="3000">{d.context}</textarea><span class="hint">Explain the baseline, affected service, evidence for effects, and uncertainty. This publishes as context/analysis, separate from the factual account.</span></label><label>Private note for the reviewer<textarea name="reviewerNote" rows="3" maxlength="2000">{d.reviewerNote}</textarea></label></details>
-<details open={Boolean(d.attachments?.length)}><summary>Supporting screenshots or documents</summary><p class="hint">Up to five selected files per update, 5 MB each. Files remain private until this version is approved.</p>{files.map(f=><label class="attachment"><input type="checkbox" name="attachments" value={f.id} checked={d.attachments?.includes(f.id)}/><span>{f.filename} · <a href={`/api/evidence-files/${f.id}`}>Download</a></span></label>)}<label>Add a file<input id="evidence-file" type="file" accept="image/png,image/jpeg,image/webp,application/pdf"/></label><button type="button" class="secondary" id="upload-file">Save draft and attach file</button></details>
-<details open={Boolean(d.decisionId)}><summary>Related meeting decision</summary><label>Published decision ID, if known<input type="number" min="1" step="1" name="decisionId" value={d.decisionId||''}/></label><p><a href={`/communities/towns/${encodeURIComponent(row.community_name)}/decisions`} target="_blank" rel="noopener">Find a published decision</a> · <a href="/volunteer/meeting-decisions" target="_blank" rel="noopener">Record a decision through the existing workflow</a></p></details>
-<div class="actions"><button type="button" id="save-draft">Save draft</button><button type="submit" class="secondary">Preview and submit</button></div></form>:reviewer&&!own?<EvidenceSourceComparison row={row} files={files}/>:<section class="panel"><h2>Submitted update</h2><EvidenceRecord entry={d} personName={row.display_name} communityName={row.community_name}/>{d.reviewerNote&&<p class="note"><strong>Private reviewer note:</strong> {d.reviewerNote}</p>}{own&&!allowed&&<p class="notice">Your town assignment is inactive. Your saved work remains available; contact your coordinator to resume contributions.</p>}</section>}
+  <h2>{row.published?'Prepare a correction':'Add an update'}</h2>
+  <div class="grid">
+    <label>Title<input name="title" value={d.title} maxlength="300" required/></label>
+    <label>Event or publication date<input type="date" name="eventDate" value={d.eventDate} max={today} required/></label>
+  </div>
+  <label>What did this person say or do?
+    <textarea name="summary" rows="4" maxlength="5000" required>{d.summary}</textarea>
+    <span class="hint">Stick to what the source shows.</span>
+  </label>
+  <fieldset class="update-source">
+    <legend>Source</legend>
+    <div class="source-fields">
+      <div class="grid">
+        <label>Source type<select name="kind">{Object.entries(evidenceKinds).map(([v,label])=><option value={v} selected={d.kind===v} data-location={sourceLocations[v]}>{label}</option>)}</select></label>
+        <label><span id="source-location-label">{sourceLocations[d.kind]||'Where in the source?'}</span><input name="sourceLocation" value={d.sourceLocation} maxlength="500" required/></label>
+      </div>
+      <label>Source link<input name="sourceUrl" type="url" value={d.sourceUrl} maxlength="2048" placeholder="https://…"/></label>
+      <p id="source-error" class="hint" role="alert" hidden></p>
+      <details id="source-attachments" open={Boolean(files.length||d.reviewerNote||row.reviewFields.includes('source'))}>
+        <summary>Add a screenshot, document, or private note</summary>
+        <div class="source-fields">
+          <p class="hint">No link? Attach a file and tell the reviewer why the link is unavailable. You can attach up to five files, 5 MB each.</p>
+          {files.map(f=><label class="attachment"><input type="checkbox" name="attachments" value={f.id} checked={d.attachments?.includes(f.id)}/><span>{f.filename} · <a href={`/api/evidence-files/${f.id}`}>Download</a></span></label>)}
+          <label>Screenshot or PDF<input id="evidence-file" type="file" accept="image/png,image/jpeg,image/webp,application/pdf"/></label>
+          <button type="button" class="secondary" id="upload-file">Attach file</button>
+          <label>Private note for the reviewer<textarea name="reviewerNote" rows="2" maxlength="2000">{d.reviewerNote}</textarea></label>
+        </div>
+      </details>
+    </div>
+  </fieldset>
+  <details class="update-details" open={Boolean(d.freeStateThemes?.length||row.reviewFields.includes('freeStateThemes'))}>
+    <summary>Free State policy themes (optional)</summary>
+    <fieldset class="update-themes">
+      <legend class="theme-legend">Themes documented by this source</legend>
+      <p class="hint">Select only what this update documents. These tags do not establish affiliation or change the person’s profile label.</p>
+      {Object.entries(evidenceFreeStateThemes).map(([value,label])=><label class="attachment"><input type="checkbox" name="freeStateThemes" value={value} checked={d.freeStateThemes?.includes(value)}/><span>{label}</span></label>)}
+    </fieldset>
+  </details>
+  <details class="update-details" open={needsDetails}>
+    <summary>More details (office, quote, topics, and context)</summary>
+    <div class="source-fields">
+      <label>Office, term, or election<select name="roleKey">{roles.map(r=><option value={r.key} selected={d.roleKey===r.key}>{r.label}</option>)}</select></label>
+      <div class="grid">
+        <label>Source checked on<input type="date" name="capturedOn" value={d.capturedOn||today} max={today} required/></label>
+        <label>Action status<select name="stage">{Object.entries(actionStages).map(([v,label])=><option value={v} selected={d.stage===v}>{label}</option>)}</select></label>
+      </div>
+      <label>Exact quotation<textarea name="quote" rows="3" maxlength="3000">{d.quote}</textarea></label>
+      <div class="grid">
+        <label>Service or issue<select name="issue"><option value="">Not selected</option>{Object.entries(evidenceIssues).map(([v,label])=><option value={v} selected={d.issue===v}>{label}</option>)}</select></label>
+        <label>Policy action<select name="policy"><option value="">Not selected</option>{Object.entries(evidencePolicies).map(([v,label])=><option value={v} selected={d.policy===v}>{label}</option>)}</select></label>
+      </div>
+      <label>Community impact or context<textarea name="context" rows="3" maxlength="3000">{d.context}</textarea><span class="hint">Distinguish confirmed effects from possible ones.</span></label>
+      <label>Published meeting decision ID<input type="number" min="1" step="1" name="decisionId" value={d.decisionId||''}/></label>
+      <p class="hint"><a href={`/communities/towns/${encodeURIComponent(row.community_name)}/decisions`} target="_blank" rel="noopener">Find a published decision</a> · <a href="/volunteer/meeting-decisions" target="_blank" rel="noopener">Record a meeting decision</a></p>
+    </div>
+  </details>
+  <div class="actions"><button type="submit">Preview update</button><button type="button" class="secondary" id="save-draft">Save draft</button></div>
+</form>:reviewer&&!own?<EvidenceSourceComparison row={row} files={files}/>:<section class="panel"><h2>Submitted update</h2><EvidenceRecord entry={d} personName={row.display_name} communityName={row.community_name}/>{d.reviewerNote&&<p class="note"><strong>Private reviewer note:</strong> {d.reviewerNote}</p>}{own&&!allowed&&<p class="notice">Your town assignment is inactive. Your saved work remains available; contact your coordinator to resume contributions.</p>}</section>}
 <section id="entry-preview" class="panel" hidden><h2>Check your update</h2><p>This preview is private. A reviewer checks the sources before publication.</p><iframe id="preview-frame" title="Public update preview"></iframe><div class="actions"><button type="button" id="submit-evidence">Submit for review</button><button type="button" class="secondary" id="keep-editing">Keep editing</button></div></section>
 {reviewContext&&<EvidenceDuplicateReview row={row} context={reviewContext} canDecide={!own&&(row.status==='pending'||Boolean(row.duplicate_of))}/>}
 {reviewer&&!own&&row.status==='pending'&&<form id="review-form" class="panel"><h2>Review this update</h2><p>Check the original source, attribution, office and date, surrounding context, and whether impacts are supported. A proposal is not an adopted decision. Check any reported threat in its full context. These topics do not establish affiliation.</p><label>Decision<select name="decision"><option value="needs_changes">Request changes</option><option value="published">Approve and publish</option><option value="rejected">Do not accept</option></select></label><fieldset id="correction-fields"><legend>What needs correction?</legend><p class="hint">Choose the areas to revisit, then explain the specific change below.</p>{Object.entries(correctionFields).map(([value,label])=><label class="correction-field"><input type="checkbox" name="fields" value={value}/>{label}</label>)}</fieldset><label><span id="review-note-label">Explain the correction and how to resolve it</span><textarea name="note" rows="3" maxlength="2000" minlength="5" required placeholder="Example: Add the preceding exchange at 00:40:00 and clarify that this was a proposal, not an adopted decision."></textarea></label><button>Save review</button></form>}
@@ -45,12 +109,25 @@ const config={id:row.id,version:row.version,published:Boolean(row.published)};
 <script>
 import {evidenceAction} from '../../../lib/volunteerEvidenceClient.js';
 const config=JSON.parse(document.getElementById('evidence-config').textContent),status=document.getElementById('evidence-status'),form=document.getElementById('evidence-form') as HTMLFormElement,preview=document.getElementById('entry-preview');let version=config.version,busy=false,dirty=false;
-function fields(){const d=new FormData(form);return {...Object.fromEntries([...d].filter(([k])=>k!=='attachments')),decisionId:Number(d.get('decisionId'))||null,attachments:d.getAll('attachments')};}
+const sourceError=document.getElementById('source-error'),sourceAttachments=document.getElementById('source-attachments') as HTMLDetailsElement;
+function fields(){const d=new FormData(form);return {...Object.fromEntries([...d].filter(([k])=>k!=='attachments'&&k!=='freeStateThemes')),decisionId:Number(d.get('decisionId'))||null,attachments:d.getAll('attachments'),freeStateThemes:d.getAll('freeStateThemes')};}
+function checkSource(){
+ const d=new FormData(form);
+ if(String(d.get('sourceUrl')||'').trim())return true;
+ const hasAttachment=d.getAll('attachments').length>0;
+ if(hasAttachment&&String(d.get('reviewerNote')||'').trim())return true;
+ sourceAttachments.open=true;
+ sourceError.hidden=false;
+ sourceError.textContent=hasAttachment?'Explain why the source link is unavailable.':'Add a source link, or attach a screenshot or PDF.';
+ (hasAttachment?form.querySelector<HTMLTextAreaElement>('[name="reviewerNote"]'):document.getElementById('evidence-file')).focus();
+ return false;
+}
 async function run(fn){if(busy)return;busy=true;document.querySelectorAll<HTMLButtonElement>('button').forEach(b=>b.disabled=true);status.textContent='Saving…';try{await fn();}catch(e){status.textContent=e.message;}finally{busy=false;document.querySelectorAll<HTMLButtonElement>('button').forEach(b=>b.disabled=false);}}
 async function save(){const row=await evidenceAction('save',{id:config.id,version,draft:fields()});version=row.version;dirty=false;return row;}
-form?.addEventListener('input',()=>{dirty=true;preview.hidden=true;});window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue='';}});
+form?.addEventListener('input',()=>{dirty=true;preview.hidden=true;sourceError.hidden=true;sourceError.textContent='';});window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue='';}});
+form?.addEventListener('invalid',e=>{const details=(e.target as HTMLElement).closest('details');if(details)details.open=true;},true);
 document.getElementById('save-draft')?.addEventListener('click',()=>run(async()=>{await save();status.textContent=config.published?'Draft saved. The published version is unchanged.':'Draft saved. Nothing has been published.';}));
-form?.addEventListener('submit',e=>{e.preventDefault();run(async()=>{const row=await save(),frame=document.getElementById('preview-frame') as HTMLIFrameElement;frame.src=`/volunteer/evidence/${config.id}/preview?version=${row.version}`;preview.hidden=false;status.textContent='Preview ready. Check the source and submit when ready.';preview.scrollIntoView({block:'start',behavior:'smooth'});});});
+form?.addEventListener('submit',e=>{e.preventDefault();if(!checkSource())return;run(async()=>{const row=await save(),frame=document.getElementById('preview-frame') as HTMLIFrameElement;frame.src=`/volunteer/evidence/${config.id}/preview?version=${row.version}`;preview.hidden=false;status.textContent='Preview ready. Check the source and submit when ready.';preview.scrollIntoView({block:'start',behavior:'smooth'});});});
 document.getElementById('keep-editing')?.addEventListener('click',()=>{preview.hidden=true;form.scrollIntoView({block:'start'});});
 document.getElementById('submit-evidence')?.addEventListener('click',()=>run(async()=>{await evidenceAction('submit',{id:config.id,version});location.reload();}));
 document.getElementById('upload-file')?.addEventListener('click',()=>run(async()=>{const file=(document.getElementById('evidence-file') as HTMLInputElement).files[0];if(!file)throw new Error('Choose a screenshot or document.');if(file.size>5*1024*1024)throw new Error('Choose a file no larger than 5 MB.');if(fields().attachments.length>=5)throw new Error('Select no more than five supporting files.');const saved=await save();const url=new URL('/api/admin/volunteer-evidence-file',location.origin);url.search=new URLSearchParams({id:String(config.id),version:String(version),filename:file.name}).toString();const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:file});if(r.redirected)throw new Error('Sign in again before uploading.');const attachment=await r.json();if(!r.ok)throw new Error(attachment.error);const row=await evidenceAction('save',{id:config.id,version,draft:{...saved.draft,attachments:[...saved.draft.attachments,attachment.id]}});version=row.version;location.reload();}));
@@ -62,6 +139,31 @@ for(const button of document.querySelectorAll<HTMLButtonElement>('.choose-duplic
 duplicateForm?.addEventListener('submit',e=>{e.preventDefault();run(async()=>{const target=duplicateForm.elements.namedItem('targetId') as HTMLSelectElement;await evidenceAction('linkDuplicate',{id:config.id,version,targetId:Number(target.value),targetVersion:Number(target.selectedOptions[0].dataset.version),note:new FormData(duplicateForm).get('note')});location.reload();});});
 const unlinkForm=document.getElementById('unlink-duplicate-form') as HTMLFormElement;
 unlinkForm?.addEventListener('submit',e=>{e.preventDefault();run(async()=>{await evidenceAction('unlinkDuplicate',{id:config.id,version,note:new FormData(unlinkForm).get('note')});location.reload();});});
-const labels={recording:'Timestamp or range',comment:'Author and location in the thread',article:'Author and relevant article section',document:'Page or agenda item'};const kind=form?.elements.namedItem('kind') as HTMLSelectElement;if(kind){const update=()=>document.getElementById('source-location-label').textContent=labels[kind.value];kind.addEventListener('change',update);update();}
+const kind=form?.elements.namedItem('kind') as HTMLSelectElement;
+kind?.addEventListener('change',()=>document.getElementById('source-location-label').textContent=kind.selectedOptions[0].dataset.location||'Where in the source?');
+const portrait=document.querySelector<HTMLImageElement>('#evidence-portrait');
+if(portrait){
+ const useFallback=()=>{if(portrait.getAttribute('src')!==portrait.dataset.fallback)portrait.src=portrait.dataset.fallback;};
+ portrait.addEventListener('error',useFallback);
+ if(portrait.complete&&!portrait.naturalWidth)useFallback();
+}
 </script>
-<style>.correction-field{display:flex!important;align-items:center;gap:10px!important;font-weight:500!important}.correction-field input{width:auto!important}#evidence-status:not(:empty){position:sticky;top:8px;z-index:2;border:1px solid #aab6bf}#preview-frame{width:100%;height:580px;border:1px solid #d3ddd8;border-radius:8px;background:white}.attachment{display:flex!important;gap:10px;align-items:start}.attachment input{width:auto!important;margin-top:6px}.attachment span{overflow-wrap:anywhere}</style>
+<style>
+.evidence-person{display:flex;align-items:center;gap:16px}
+.evidence-person>div{min-width:0}
+.evidence-person img{flex:none;object-fit:cover;object-position:center top;border:1px solid #ccd5dc;border-radius:8px;background:#edf2f5}
+.evidence-person :is(h1,p){margin:4px 0;overflow-wrap:anywhere}
+#evidence-form h2{margin:0}
+.source-fields{display:grid;gap:14px}
+.source-fields p,.update-themes p{margin:0}
+.update-details{border-top:1px solid #ccd5dc}
+.update-themes{display:grid;gap:8px}
+#source-error{color:#8a251c}
+.correction-field{display:flex!important;align-items:center;gap:10px!important;font-weight:500!important}
+.correction-field input{width:auto!important}
+#evidence-status:not(:empty){position:sticky;top:8px;z-index:2;border:1px solid #aab6bf}
+#preview-frame{width:100%;height:580px;border:1px solid #d3ddd8;border-radius:8px;background:white}
+.attachment{display:flex!important;gap:10px;align-items:start;font-weight:500!important}
+.attachment input{width:auto!important;margin-top:6px}
+.attachment span{overflow-wrap:anywhere}
+</style>

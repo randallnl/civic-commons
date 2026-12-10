@@ -6,6 +6,7 @@ import {linkEvidenceDuplicate,unlinkEvidenceDuplicate,evidenceReviewContext,evid
 import {evidenceFileResponse,uploadEvidenceFile,boundedFileBytes,evidenceFileType,evidenceFileLimit} from '../src/lib/volunteerEvidenceFiles.js';
 import {createEvidenceHandlers} from '../src/lib/volunteerEvidenceHttp.js';
 import {localRoleMergeStatements} from '../src/lib/localGovernment.js';
+import {listVolunteerActivity} from '../src/lib/adminVolunteerActivity.js';
 const author={email:'volunteer@example.test',role:'volunteer'},other={email:'other@example.test',role:'volunteer'},admin={email:'reviewer@example.test',role:'super_admin'};
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 function fixture(t,{applyTownDefaults=true,applyReviewWorkspace=true}={}){const sql=new DatabaseSync(':memory:');t.after(()=>sql.close());sql.exec('PRAGMA foreign_keys=ON');sql.exec(read('migrations/0003_unified_people.sql').split('-- Current legislators become people first')[0]);sql.exec('ALTER TABLE d1_people ADD COLUMN name_aliases TEXT');for(const f of ['0045_add_person_profile_bio','0048_local_government_roles','0049_local_directory_metadata','0051_local_change_review','0052_local_meeting_decisions','0053_volunteer_workspace'])sql.exec(read(`migrations/${f}.sql`));sql.exec("CREATE TABLE volunteer_reviewers(email TEXT PRIMARY KEY,name TEXT,status TEXT,role TEXT)");sql.exec(read('migrations/0054_volunteer_town_evidence.sql'));sql.exec(read('migrations/0055_source_watch.sql'));sql.exec(read('migrations/0056_source_evidence_handoff.sql'));if(applyTownDefaults)sql.exec(read('migrations/0057_town_assignment_defaults.sql'));if(applyReviewWorkspace)sql.exec(read('migrations/0058_evidence_review_workspace.sql'));
@@ -18,6 +19,66 @@ async function membership(db,who=author){return assignVolunteer(db,admin,{commun
 async function draft(db,who=author){await membership(db,who);return createEvidence(db,who,{communityId:1,personId:1,requestKey:crypto.randomUUID()});}
 const complete={kind:'recording',roleKey:'local-office:1',title:'Recorded proposal',eventDate:'2026-11-09',capturedOn:'2026-11-30',sourceUrl:'https://example.test/meeting',sourceLocation:'00:42:15',summary:'The member proposed changing the service budget.',quote:'A quoted passage.',stage:'proposed',issue:'libraries',policy:'funding',context:'Potential effect requires further evidence.',reviewerNote:'Private context for reviewer',decisionId:null,attachments:[]};
 async function pending(db,who=author){let e=await draft(db,who);e=await saveEvidence(db,who,{id:e.id,version:e.version,draft:complete});return submitEvidence(db,who,{id:e.id,version:e.version});}
+
+test('an update reads the portrait from its canonical person without changing the draft',async t=>{
+ const {db,sql}=fixture(t),initial=await draft(db);
+ assert.equal(initial.photo_url,null);
+ sql.prepare('UPDATE d1_people SET photo_url=? WHERE id=?').run('https://example.test/portrait.jpg',initial.person_id);
+ const row=await getEvidence(db,author,initial.id);
+ assert.equal(row.photo_url,'https://example.test/portrait.jpg');
+ assert.deepEqual(row.draft,initial.draft);
+ assert.equal(row.version,initial.version);
+});
+
+test('Free State themes are controlled, reviewed per update, and never change person labels',async t=>{
+ const {db,sql}=fixture(t);
+ const before=sql.prepare('SELECT * FROM d1_people WHERE id=1').get();
+ let e=await draft(db);
+ assert.deepEqual(e.draft.freeStateThemes,[]);
+ await assert.rejects(saveEvidence(db,author,{id:e.id,version:e.version,draft:{...complete,freeStateThemes:['member']}}),{status:400});
+ e=await saveEvidence(db,author,{id:e.id,version:e.version,draft:{...complete,freeStateThemes:['services','education','services']}});
+ assert.deepEqual(e.draft.freeStateThemes,['education','services']);
+ e=await submitEvidence(db,author,{id:e.id,version:e.version});
+ assert.deepEqual(await publishedEvidence(db,{personId:1}),[]);
+ e=await reviewEvidence(db,admin,{id:e.id,version:e.version,decision:'needs_changes',note:'Verify which service the source identifies.',fields:['freeStateThemes']});
+ assert.deepEqual(e.reviewFields,['freeStateThemes']);
+ e=await saveEvidence(db,author,{id:e.id,version:e.version,draft:{...e.draft,freeStateThemes:['services']}});
+ e=await submitEvidence(db,author,{id:e.id,version:e.version});
+ e=await reviewEvidence(db,admin,{id:e.id,version:e.version,decision:'published'});
+ assert.deepEqual((await publishedEvidence(db,{personId:1}))[0].evidence.freeStateThemes,['services']);
+ e=await saveEvidence(db,author,{id:e.id,version:e.version,draft:{...e.draft,freeStateThemes:[]}});
+ assert.deepEqual(e.draft.freeStateThemes,[]);
+ assert.deepEqual((await publishedEvidence(db,{personId:1}))[0].evidence.freeStateThemes,['services']);
+ assert.deepEqual(sql.prepare('SELECT * FROM d1_people WHERE id=1').get(),before);
+});
+
+test('admin activity combines volunteer submissions, protects drafts, and paginates ties', async t => {
+ const {db,sql}=fixture(t);
+ sql.exec('ALTER TABLE volunteer_reviewers ADD COLUMN id INTEGER; UPDATE volunteer_reviewers SET id=rowid;');
+ await pending(db);
+ await draft(db);
+ sql.exec(`
+   INSERT INTO local_change_submissions(person_id,kind,base_json,proposed_json,submitted_by,submitter_note,request_key,status)
+   VALUES (1,'profile','{}','{}','other@example.test','','change','approved'),
+          (1,'profile','{}','{}','unregistered@example.test','','change','pending');
+   WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<31)
+   INSERT INTO local_decision_submissions(base_json,proposed_json,submitted_by,submitter_note,request_key,created_at)
+   SELECT '{}','{"title":"Meeting vote"}','volunteer@example.test','','meeting-'||i,'2026-12-01 14:00:00' FROM n;
+ `);
+ await assert.rejects(listVolunteerActivity(db,author,new URLSearchParams()),{status:403});
+ const first=await listVolunteerActivity(db,admin,new URLSearchParams());
+ const second=await listVolunteerActivity(db,admin,new URLSearchParams({before:first.next}));
+ const rows=[...first.rows,...second.rows];
+ assert.equal(first.rows.length,30);
+ assert.equal(rows.length,33);
+ assert.equal(new Set(rows.map(row=>row.href)).size,33);
+ assert.deepEqual(new Set(rows.map(row=>row.kind)),new Set(['evidence','profile','meeting']));
+ assert.equal(first.authors.length,2);
+ const profile=await listVolunteerActivity(db,admin,new URLSearchParams({volunteer:'2',status:'published',type:'profile'}));
+ assert.equal(profile.rows.length,1);
+ assert.equal(profile.rows[0].status,'published');
+ assert.equal(profile.rows[0].href,'/admin/local-changes/1');
+});
 
 test('existing approved accounts and canonical profiles receive town and primary/backup assignments',async t=>{const{db,sql}=fixture(t);await assert.rejects(assignVolunteer(db,author,{communityId:1,email:author.email}),{status:403});await assert.rejects(assignVolunteer(db,admin,{communityId:1,email:'disabled@example.test'}),{status:400});await membership(db);await membership(db,other);await assignVolunteer(db,admin,{communityId:1,email:author.email,personId:1});await assert.rejects(assignVolunteer(db,admin,{communityId:1,email:other.email,personId:1}),{status:409});await assignVolunteer(db,admin,{communityId:1,email:other.email,personId:1,responsibility:'backup'});assert.equal((await townCoverage(db,author,1)).people[0].mine,true);assert.equal(sql.prepare('SELECT count(*) n FROM d1_people').get().n,3);await assignVolunteer(db,admin,{communityId:1,email:author.email,active:false});assert.equal((await volunteerTowns(db,author)).length,0);assert.equal(sql.prepare("SELECT active FROM volunteer_person_assignments WHERE email=?").get(author.email).active,0);});
 test('state-only people can be explicitly assigned without duplicate identities or local roles',async t=>{const{db,sql}=fixture(t);await membership(db);await assignVolunteer(db,admin,{communityId:1,email:author.email,personId:2});const e=await createEvidence(db,author,{communityId:1,personId:2,requestKey:crypto.randomUUID()});const options=await evidenceRoleOptions(db,2);assert.match(options.find(r=>r.key==='state-office:2').label,/Senate.*14.*2026/);await saveEvidence(db,author,{id:e.id,version:e.version,draft:{...complete,roleKey:'state-office:2'}});assert.equal(sql.prepare('SELECT count(*) n FROM d1_person_local_office_roles').get().n,1);});

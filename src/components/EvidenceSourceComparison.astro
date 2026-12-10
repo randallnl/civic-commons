@@ -1,13 +1,14 @@
 ---
 import {safePublicUrl,localDateLabel} from '../lib/localDirectory.js';
 import {actionStages,evidenceIssues,evidencePolicies} from '../lib/volunteerEvidence.js';
+import EvidenceFreeStateThemes from './EvidenceFreeStateThemes.astro';
 const {row,files=[]}=Astro.props,d=row.draft;
 const selected=files.filter(f=>d.attachments.includes(f.id));
 const changes=row.published?[
  ['title','Title'],['roleKey','Office / term'],['eventDate','Event date'],['summary','Factual account'],['quote','Quotation'],
  ['stage','Action status'],['sourceUrl','Source link'],['sourceLocation','Source location'],['capturedOn','Capture date'],
- ['issue','Issue'],['policy','Policy action'],['context','Context'],['attachments','Supporting files'],['decisionId','Meeting decision'],
-].filter(([key])=>JSON.stringify(d[key])!==JSON.stringify(row.published[key])).map(([,label])=>label):[];
+ ['issue','Issue'],['policy','Policy action'],['context','Context'],['freeStateThemes','Free State policy themes'],['attachments','Supporting files'],['decisionId','Meeting decision'],
+].filter(([key])=>JSON.stringify(d[key]??(key==='freeStateThemes'?[]:null))!==JSON.stringify(row.published[key]??(key==='freeStateThemes'?[]:null))).map(([,label])=>label):[];
 ---
 <section class="review-comparison" aria-labelledby="comparison-heading">
  <h2 id="comparison-heading">Compare the update with its sources</h2>
@@ -16,6 +17,8 @@ const changes=row.published?[
  <div class="comparison-columns">
   <section class="panel"><h3>Submitted account</h3><p class="hint">{row.display_name} · {d.roleLabel||'Office or term not established'}</p><h4>{d.title}</h4><p>{localDateLabel(d.eventDate)} · {actionStages[d.stage]}</p><p class="note">{d.summary}</p>
    <p class="hint">{[evidenceIssues[d.issue],evidencePolicies[d.policy]].filter(Boolean).join(' · ')}</p>
+   <EvidenceFreeStateThemes themes={d.freeStateThemes}/>
+   {d.freeStateThemes?.length>0&&<p class="hint">Verify that the source supports each selected theme. These tags describe the update, not the person’s affiliation.</p>}
    {d.context&&<><h4>Impact and context</h4><p class="note">{d.context}</p><p class="hint">Analysis needs supporting evidence; policy observations do not establish affiliation.</p></>}
    {d.reviewerNote&&<aside class="notice"><strong>Private note from contributor</strong><p class="note">{d.reviewerNote}</p></aside>}
    <p><a href={`/volunteer/evidence/${row.id}/preview?version=${row.version}`} target="_blank" rel="noopener noreferrer">Open public-page preview</a></p>

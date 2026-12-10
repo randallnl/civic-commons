@@ -1,0 +1,94 @@
+---
+export const prerender = false;
+import { env } from "cloudflare:workers";
+import Layout from "../../components/MeetingDecisionLayout.astro";
+import { canManageReviewers, currentAdminSession } from "../../lib/adminAuth";
+import { activityFilters, activityStatuses, activityTypes, listVolunteerActivity } from "../../lib/adminVolunteerActivity";
+
+const session = await currentAdminSession(Astro.request);
+const privateHeaders = { "Cache-Control": "private, no-store", "X-Robots-Tag": "noindex" };
+if (!session) return new Response(null, { status: 303, headers: { ...privateHeaders, Location: "/admin" } });
+if (!canManageReviewers(session)) return new Response("Administrator access required.", { status: 403, headers: privateHeaders });
+for (const [key, value] of Object.entries(privateHeaders)) Astro.response.headers.set(key, value);
+
+const filters = activityFilters(Astro.url.searchParams);
+let queue = { rows: [], authors: [], next: "" };
+let failed = false;
+try {
+  queue = await listVolunteerActivity(env.d1_db, session, Astro.url.searchParams);
+} catch (error) {
+  Astro.response.status = 503;
+  failed = true;
+  console.error("Unable to load volunteer activity.", error);
+}
+const query = new URLSearchParams();
+if (filters.author) query.set("volunteer", String(filters.author));
+if (filters.kind) query.set("type", filters.kind);
+if (filters.status) query.set("status", filters.status);
+const firstPage = query.size ? `?${query}` : "/admin/volunteer-activity";
+if (queue.next) query.set("before", queue.next);
+const stamp = (value) => value.replace(" ", "T") + "Z";
+const dateLabel = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "America/New_York" });
+---
+<Layout title="Volunteer activity" privatePage>
+  <nav class="actions" aria-label="Admin navigation">
+    <a href="/admin">Admin dashboard</a>
+    <a href="/admin/reviewers">Reviewer access</a>
+  </nav>
+  <header>
+    <p class="eyebrow">Admin · Volunteers</p>
+    <h1>Volunteer activity</h1>
+    <p>See evidence updates, profile and role corrections, and meeting decisions submitted through the volunteer workspace. Unsubmitted drafts and public form submissions are not included.</p>
+  </header>
+  {failed ? <p class="notice" role="alert">Volunteer activity couldn’t load. Please try again.</p> : <>
+    <form method="get" class="panel filters">
+      <label>Volunteer
+        <select name="volunteer">
+          <option value="">All volunteers</option>
+          {queue.authors.map(author => <option value={author.id} selected={filters.author === author.id}>{author.name} ({author.submissions})</option>)}
+        </select>
+      </label>
+      <label>Type
+        <select name="type">
+          <option value="">All types</option>
+          {Object.entries(activityTypes).map(([key, label]) => <option value={key} selected={filters.kind === key}>{label}</option>)}
+        </select>
+      </label>
+      <label>Status
+        <select name="status">
+          <option value="">All statuses</option>
+          {Object.entries(activityStatuses).map(([key, label]) => <option value={key} selected={filters.status === key}>{label}</option>)}
+        </select>
+      </label>
+      <button type="submit">Apply filters</button>
+      <a href="/admin/volunteer-activity">Reset</a>
+    </form>
+    <section aria-labelledby="submissions">
+      <h2 id="submissions">Submissions</h2>
+      {queue.rows.length ? <ul class="activity-list">
+        {queue.rows.map(row => <li>
+          <div>
+            <small>{[activityTypes[row.kind], row.context].filter(Boolean).join(" · ")}</small>
+            <a class="submission-link" href={row.href}>{row.title}</a>
+            <small>{row.volunteer} · <time datetime={stamp(row.created_at)}>{dateLabel.format(new Date(stamp(row.created_at)))}</time></small>
+          </div>
+          <span class:list={["status", row.status]}>{activityStatuses[row.status] || row.status}</span>
+        </li>)}
+      </ul> : <p class="empty">No volunteer submissions match these filters.</p>}
+      <nav class="actions" aria-label="Submission pages">
+        {filters.before && <a href={firstPage}>Newest submissions</a>}
+        {queue.next && <a href={`?${query}`}>Older submissions →</a>}
+      </nav>
+    </section>
+  </>}
+</Layout>
+<style>
+  .activity-list { padding: 0; display: grid; gap: .65rem; list-style: none; }
+  .activity-list li { background: white; border: 1px solid #ccd5dc; border-radius: 10px; padding: 1rem; display: flex; align-items: start; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+  .activity-list li div { display: grid; gap: .3rem; min-width: 0; overflow-wrap: anywhere; }
+  .activity-list small { color: #475569; }
+  .submission-link { font-weight: 800; width: fit-content; }
+  .status { border-radius: 6px; padding: .3rem .55rem; background: #edf2f7; font-size: .83rem; color: #334155; font-weight: 750; }
+  .status.pending, .status.needs_changes { background: #fef3c7; color: #78350f; }
+  .status.published { background: #dcfce7; color: #166534; }
+</style>

@@ -37,10 +37,10 @@ export async function POST({ request }) {
 async function removeSourceProfile(entityType, entityKey) {
   const db = adminDb();
   if (!db) throw new Error("D1 database binding is not configured.");
+  const key = String(entityKey);
 
   if (entityType === "candidate") {
     await ensureUnifiedPeopleTables(db);
-    const key = String(entityKey);
     const person = await db
       .prepare(
         `SELECT id, filer_entity_number
@@ -93,39 +93,31 @@ async function removeSourceProfile(entityType, entityKey) {
     return { changed, label: "Candidate" };
   }
 
-  const personid = numericId(entityKey);
-  if (!personid) throw new Error("A numeric legislator personid is required.");
-
-  const changed = await runSourceUpdate(
-    db,
-    `UPDATE d1_legislators
-     SET active = 0
-     WHERE personid = ?`,
-    [personid],
-  );
-
-  if (!changed) throw new Error("No matching legislator source row was removed.");
   await ensureUnifiedPeopleTables(db);
-  await runSourceUpdate(
-    db,
-    `UPDATE d1_people
-     SET is_current_legislator = 0,
-         is_2026_legislator = 0,
-         updated_at = CURRENT_TIMESTAMP
-     WHERE gc_personid = ?`,
-    [personid],
-  );
+  const personid = /^\d+$/.test(key) ? Number(key) : null;
+  const person = await db.prepare(
+    `SELECT id, gc_personid FROM d1_people WHERE ${personid ? "gc_personid = ?" : "slug = ? COLLATE NOCASE"}`,
+  ).bind(personid || key).first();
+  if (!person) throw new Error("No matching legislator profile was found.");
+
+  const statements = [
+    db.prepare(`UPDATE d1_person_legislator_roles SET active=0, updated_at=CURRENT_TIMESTAMP
+      WHERE person_id=? AND active=1 AND legislativebody IN ('H','S')`).bind(person.id),
+    db.prepare(`UPDATE d1_people SET is_current_legislator=0, updated_at=CURRENT_TIMESTAMP
+      WHERE id=? AND is_current_legislator=1`).bind(person.id),
+  ];
+  if (person.gc_personid) {
+    statements.push(db.prepare(`UPDATE d1_legislators SET active=0 WHERE personid=? AND active=1`).bind(person.gc_personid));
+  }
+  const results = await db.batch(statements);
+  const changed = results.reduce((sum, result) => sum + (result.meta?.changes ?? 0), 0);
+  if (!changed) throw new Error("No active legislator role was found.");
   return { changed, label: "Legislator" };
 }
 
 async function runSourceUpdate(db, sql, params) {
   const result = await db.prepare(sql).bind(...params).run();
   return result.meta?.changes ?? result.changes ?? 0;
-}
-
-function numericId(value = "") {
-  const match = String(value).match(/\d+/);
-  return match ? Number(match[0]) : null;
 }
 
 function safeRedirectPath(value) {

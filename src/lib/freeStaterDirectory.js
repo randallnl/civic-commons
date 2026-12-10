@@ -1,3 +1,5 @@
+import { currentStateRolePredicate } from "./currentStateRoster.js";
+
 const COUNTY_BY_CODE = {
   1: "Belknap",
   2: "Carroll",
@@ -32,7 +34,7 @@ export async function getFreeStateAlignedPeople(db) {
       FROM d1_people p
       LEFT JOIN d1_person_legislator_roles lr ON lr.id = (
         SELECT role.id FROM d1_person_legislator_roles role
-        WHERE role.person_id = p.id AND role.active = 1 AND role.session_year = 2026
+        WHERE role.person_id = p.id AND ${currentStateRolePredicate("role")}
         ORDER BY role.id DESC LIMIT 1
       )
       LEFT JOIN d1_person_candidate_roles cr ON cr.id = (
@@ -58,7 +60,7 @@ export async function getFreeStateAlignedPeople(db) {
 }
 
 export function enrichPerson(person, districtByKey = new Map()) {
-  const isCurrentLegislator = Number(person.is_current_legislator) === 1 && person.legislator_role_id != null;
+  const isCurrentLegislator = person.legislator_role_id != null;
   const isCurrentCandidate = Number(person.is_2026_candidate) === 1 && person.candidate_role_id != null;
   const legislatorBody = person.legislativebody === "S" ? "senate" : person.legislativebody === "H" ? "house" : "";
   const candidateBody = /senat(?:e|or)/i.test(person.candidate_office || "")

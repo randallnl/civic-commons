@@ -646,6 +646,10 @@ local roles; uncertain context can remain explicitly unknown. Volunteers record
 facts separately from quotations and impact analysis, distinguish statements and
 proposals from adopted actions, and optionally tag services and policy actions.
 An existing published meeting decision can be linked rather than recreated.
+Optional Free State policy themes describe what the cited source documents in
+this specific update. Reviewers can return unsupported selections for correction.
+Approved themes appear on the update, without changing any person's affiliation
+flags or eligibility for the Free State Aligned directory.
 
 Drafts may be incomplete. Saving is explicit and leaving unsaved changes raises a
 browser warning. Preview saves the version and renders the shared `EvidenceRecord`
