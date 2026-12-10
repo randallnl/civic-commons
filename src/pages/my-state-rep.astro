@@ -162,6 +162,7 @@ if (!address && hasDirectoryFilters) {
       body: normalizedBodyFilter,
       q: directoryQuery,
       county: filters.county,
+      district: /^\d+$/.test(filters.district) ? filters.district : "",
       voteLimit: 100,
       limit: filters.town ? 600 : FILTERED_REP_LIMIT,
     });

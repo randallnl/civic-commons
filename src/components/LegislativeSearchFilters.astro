@@ -89,6 +89,17 @@ const submitLabel = isCurrentLegislators
       </datalist>
     </label>
 
+    {isCurrentLegislators && <label>
+      <span>District</span>
+      <input
+        type="search"
+        name="district"
+        value={filters.district}
+        placeholder="District number"
+        autocomplete="off"
+      />
+    </label>}
+
     <label>
       <span>Town</span>
       <input
