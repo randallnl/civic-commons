@@ -18,6 +18,10 @@ const numberish = z.preprocess(
   z.number().optional(),
 );
 const relationList = z.array(z.unknown()).default([]);
+const optionalLegislatorIdentifier = z.preprocess(
+  (value) => (value === null ? undefined : value),
+  z.union([z.string(), z.number()]).optional(),
+);
 
 export const CandidateSchema = z
   .object({
@@ -84,9 +88,9 @@ export const CandidateSchema = z
 
 export const RepresentativeSchema = z
   .object({
-    id: z.union([z.string(), z.number()]).optional(),
-    personid: z.union([z.string(), z.number()]).optional(),
-    employeeno: z.union([z.string(), z.number()]).optional(),
+    id: optionalLegislatorIdentifier,
+    personid: optionalLegislatorIdentifier,
+    employeeno: optionalLegislatorIdentifier,
     name: optionalStringish,
     nameAliases: optionalStringish,
     name_aliases: optionalStringish,

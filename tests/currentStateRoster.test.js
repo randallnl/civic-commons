@@ -2,6 +2,19 @@ import { DatabaseSync } from "node:sqlite";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { currentStateRosterSql } from "../src/lib/currentStateRoster.js";
+import { parseRepresentative } from "../src/lib/schemas.js";
+
+test("first-term legislators stay searchable without General Court identifiers", () => {
+  const parsed = parseRepresentative({
+    id: "first-term", personId: 3, slug: "first-term", personid: null, employeeno: null,
+    name: "First Term", chamber: "Senate", body: "S", district: "2", countycode: null,
+  });
+  assert.equal(parsed.name, "First Term");
+  assert.equal(parsed.slug, "first-term");
+  assert.equal(parsed.personId, 3);
+  assert.equal(parsed.personid, undefined);
+  assert.equal(parsed.employeeno, undefined);
+});
 
 test("the current roster trusts role membership and geography, not the legacy active list", () => {
   const db = new DatabaseSync(":memory:");

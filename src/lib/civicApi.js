@@ -129,6 +129,11 @@ function cacheTtlForCivicApiRequest(url, { method = "GET", override, cacheMode }
 
 function normalizedCacheUrl(url) {
   const cacheUrl = new URL(url.toString());
+  const path = cacheUrl.pathname.replace(/\/+$/, "");
+  // Avoid serving cached directory data from before the role-based roster cutover.
+  if (path === "/reps" || path === "/candidates" || path === "/communities" || path.startsWith("/communities/")) {
+    cacheUrl.searchParams.set("_nhdb_roster", "roles-2027-v1");
+  }
   cacheUrl.searchParams.sort();
   return cacheUrl.toString();
 }
