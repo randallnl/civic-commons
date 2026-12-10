@@ -624,29 +624,27 @@ async function hydrateUpdateMentions(updates = [], db = communityUpdatesDb()) {
 async function appendEntitySubjectMentions(updates = [], db = communityUpdatesDb()) {
   if (!updates.length || !db) return updates;
 
-  const cache = new Map();
-  const enriched = [];
-
-  for (const update of updates) {
+  const lookups = new Map();
+  const keys = updates.map((update) => {
     const entityType = String(update.entityType || update.entity_type || "").toLowerCase();
     const entityKey = String(update.entityKey || update.entity_key || "").trim();
-    if (!["representative", "candidate"].includes(entityType) || !entityKey) {
-      enriched.push(update);
-      continue;
-    }
-
+    if (!["representative", "candidate"].includes(entityType) || !entityKey) return null;
     const cacheKey = `${entityType}:${entityKey}`;
-    let subject = cache.get(cacheKey);
-    if (subject === undefined) {
-      subject = await findUpdateEntitySubject(entityType, entityKey, db);
-      cache.set(cacheKey, subject || null);
-    }
+    if (!lookups.has(cacheKey)) lookups.set(cacheKey, [entityType, entityKey]);
+    return cacheKey;
+  });
+  // Resolve distinct subjects together instead of waiting for a query per person.
+  const subjects = new Map();
+  const entries = [...lookups];
+  for (let start = 0; start < entries.length; start += 25) {
+    const batch = entries.slice(start, start + 25);
+    const results = await db.batch(batch.map(([, [type, key]]) => updateEntitySubjectQuery(type, key, db)));
+    batch.forEach(([key], index) => subjects.set(key, updateEntitySubjectFromRow(results[index]?.results?.[0])));
+  }
 
-    if (!subject) {
-      enriched.push(update);
-      continue;
-    }
-
+  return updates.map((update, index) => {
+    const subject = subjects.get(keys[index]);
+    if (!subject) return update;
     const mentions = update.mentions || [];
     const subjectKey = subject.personId || subject.personid || subject.filerEntityNumber || subject.path || subject.name;
     const alreadyMentioned = mentions.some((mention) => {
@@ -654,16 +652,14 @@ async function appendEntitySubjectMentions(updates = [], db = communityUpdatesDb
       return subjectKey && mentionKey && String(subjectKey) === String(mentionKey);
     });
 
-    enriched.push({
+    return {
       ...update,
       mentions: alreadyMentioned ? mentions : [subject, ...mentions],
-    });
-  }
-
-  return enriched;
+    };
+  });
 }
 
-async function findUpdateEntitySubject(entityType = "", entityKey = "", db) {
+function updateEntitySubjectQuery(entityType, entityKey, db) {
   const where =
     entityType === "candidate"
       ? `(p.filer_entity_number = ?
@@ -679,7 +675,7 @@ async function findUpdateEntitySubject(entityType = "", entityKey = "", db) {
       ? [entityKey, entityKey, entityKey, entityKey, entityKey, entityKey, cleanText(entityKey).replace(/-/g, " ")]
       : [entityKey, entityKey, entityKey, entityKey];
 
-  const row = await db
+  return db
     .prepare(
       `SELECT
           p.id,
@@ -727,9 +723,10 @@ async function findUpdateEntitySubject(entityType = "", entityKey = "", db) {
          p.firstname COLLATE NOCASE
        LIMIT 1`,
     )
-    .bind(...bindings, entityType, entityType)
-    .first();
+    .bind(...bindings, entityType, entityType);
+}
 
+function updateEntitySubjectFromRow(row) {
   if (!row) return null;
 
   const name = cleanText(

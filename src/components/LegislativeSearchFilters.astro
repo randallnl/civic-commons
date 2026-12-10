@@ -3,6 +3,7 @@ import FilterBar from "./FilterBar.astro";
 import {
   LEGISLATIVE_COUNTY_OPTIONS,
   LEGISLATIVE_OFFICE_OPTIONS,
+  legislativeBodyFromOffice,
   normalizeLegislativeSearchFilters,
 } from "../lib/legislativeSearch";
 
@@ -19,6 +20,7 @@ const {
 
 const filters = normalizeLegislativeSearchFilters(values);
 const isCurrentLegislators = resultType === "current-legislators";
+const selectedBody = legislativeBodyFromOffice(filters.office);
 const submitLabel = isCurrentLegislators
   ? "Filter current legislators"
   : "Filter candidates";
@@ -74,19 +76,29 @@ const submitLabel = isCurrentLegislators
 
     <label>
       <span>Office</span>
-      <input
-        type="search"
-        name="office"
-        value={filters.office}
-        list="legislative-office-options"
-        placeholder="State Representative or State Senate"
-        autocomplete="off"
-        data-fuzzy-filter-field
-        data-fuzzy-field="office"
-      />
-      <datalist id="legislative-office-options">
-        {LEGISLATIVE_OFFICE_OPTIONS.map((option) => <option value={option} />)}
-      </datalist>
+      {isCurrentLegislators ? (
+        <select name="office" data-fuzzy-filter-field data-fuzzy-field="body">
+          <option value="" selected={!selectedBody}>All</option>
+          <option value="House" selected={selectedBody === "house"}>House</option>
+          <option value="Senate" selected={selectedBody === "senate"}>Senate</option>
+        </select>
+      ) : (
+        <>
+          <input
+            type="search"
+            name="office"
+            value={filters.office}
+            list="legislative-office-options"
+            placeholder="State Representative or State Senate"
+            autocomplete="off"
+            data-fuzzy-filter-field
+            data-fuzzy-field="office"
+          />
+          <datalist id="legislative-office-options">
+            {LEGISLATIVE_OFFICE_OPTIONS.map((option) => <option value={option} />)}
+          </datalist>
+        </>
+      )}
     </label>
 
     {isCurrentLegislators && <label>

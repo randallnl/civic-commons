@@ -26,8 +26,8 @@ export async function updateViewModel(update = {}, {
 } = {}) {
   const social = socialPreview(update.linkUrl);
   const fetchedLinkPreview = update.linkUrl
-    ? cachedPreviews?.has(update.linkUrl)
-      ? cachedPreviews.get(update.linkUrl)
+    ? cachedPreviews
+      ? cachedPreviews.get(String(update.linkUrl).trim())
       : await (fetchMissingPreviews
           ? getArticlePreview(update.linkUrl)
           : getCachedArticlePreview(update.linkUrl))

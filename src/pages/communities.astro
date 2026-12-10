@@ -45,20 +45,21 @@ let meta = {};
 let loadError = "";
 let updatesError = "";
 
-try {
-  const [data, updates] = await Promise.all([
-    getCountyGroups({
-      q,
-      county: countyFilter,
-      articleLimit,
-    }),
-    getRecentApprovedCommunityUpdates({ limit: 100 }),
-  ]);
-  countyGroups = data.counties || [];
-  communityUpdates = await getCommunityUpdateCards(updates || []);
-  meta = data.meta || {};
-} catch (error) {
-  loadError = cleanApiError(error?.message) || "Unable to load communities.";
+const [countyResult, updateResult] = await Promise.allSettled([
+  getCountyGroups({ q, county: countyFilter, articleLimit }),
+  getRecentApprovedCommunityUpdates({ limit: 100, ensureSchema: false }).then((updates) =>
+    getCommunityUpdateCards(updates, { fetchMissingPreviews: false, ensurePreviewSchema: false })),
+]);
+if (countyResult.status === "fulfilled") {
+  countyGroups = countyResult.value.counties || [];
+  meta = countyResult.value.meta || {};
+} else {
+  loadError = cleanApiError(countyResult.reason?.message) || "Unable to load communities.";
+}
+if (updateResult.status === "fulfilled") {
+  communityUpdates = updateResult.value;
+} else {
+  updatesError = cleanApiError(updateResult.reason?.message) || "Unable to load community updates.";
 }
 
 async function getCountyGroups({
@@ -66,13 +67,16 @@ async function getCountyGroups({
   county = "",
   articleLimit = 3,
 } = {}) {
+  const requestedCounties = county
+    ? COUNTY_NAMES.filter((name) => name.toLowerCase() === county.toLowerCase())
+    : COUNTY_NAMES;
   const countyResults = await Promise.allSettled(
-    COUNTY_NAMES.map(async (county) => {
-      const data = await getCountyCommunity(county, {
+    requestedCounties.map(async (name) => {
+      const data = await getCountyCommunity(name, {
         body: "house",
         articleLimit,
       });
-      return normalizeCountyGroup(data, county);
+      return normalizeCountyGroup(data, name);
     }),
   );
 
@@ -82,9 +86,6 @@ async function getCountyGroups({
     .filter(Boolean);
 
   if (q) counties = counties.filter((county) => countyMatchesQuery(county, q));
-  if (county) counties = counties.filter((countyGroup) =>
-    countyGroup.county.toLowerCase() === county.toLowerCase(),
-  );
 
   return {
     counties,

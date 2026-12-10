@@ -201,7 +201,11 @@ async function ensureLinkPreviewTable(db = env.d1_db) {
     .run();
 }
 
-export async function enrichArticlesWithPreviews(articles = [], { limit = 20 } = {}) {
+export async function enrichArticlesWithPreviews(articles = [], {
+  limit = 20,
+  fetchMissingPreviews = true,
+  ensurePreviewSchema = true,
+} = {}) {
   const articleList = Array.isArray(articles) ? articles : [];
   const previews = new Map();
   const cachedArticles = articleList.slice(0, limit).filter((article) => cachedPreview(article));
@@ -209,6 +213,14 @@ export async function enrichArticlesWithPreviews(articles = [], { limit = 20 } =
     .slice(0, limit)
     .filter((article) => article?.url && !cachedPreview(article));
   const urls = [...new Set(uncachedArticles.map((article) => article.url))];
+
+  if (!fetchMissingPreviews) {
+    const cachedByUrl = await getCachedArticlePreviews(urls, { ensureSchema: ensurePreviewSchema });
+    return articleList.map((article) => ({
+      ...article,
+      preview: cachedPreview(article) || cachedByUrl.get(String(article?.url || "").trim()) || null,
+    }));
+  }
 
   cachedArticles.forEach((article) => previews.set(article.url, cachedPreview(article)));
 

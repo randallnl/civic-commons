@@ -6,7 +6,6 @@ import SiteFooter from "./SiteFooter.astro";
 import communityPlaceholder from "../assets/community_profile_placeholder.png";
 import profileIcon from "../assets/profile icon.png";
 import { articlePublishDate, articleSourceName } from "../lib/articlesApi";
-import { getBillSummaries } from "../lib/billsApi";
 import { enrichCandidatesWithLegislators } from "../lib/candidateLegislators";
 import { candidateName, candidatePath, isLegislativeCandidate } from "../lib/candidatesApi";
 import { isFreeStater, isTpActionAligned } from "../lib/civicTags";
@@ -16,6 +15,7 @@ import {
 } from "../lib/alignmentTags";
 import { communityImageUrl } from "../lib/communityImages";
 import { communityLegislatorLinks } from "../lib/communityLegislatorLinks";
+import { communityUpdateProfileLinks } from "../lib/communityUpdateProfiles";
 import { communityPath } from "../lib/communitiesApi";
 import { getRecentApprovedCommunityUpdates, communityUpdateDate } from "../lib/communityUpdates";
 import {
@@ -199,16 +199,18 @@ function updateMatchesCommunity(update = {}, tokens = []) {
 }
 
 async function communityUpdatesForProfile({ limit = 8 } = {}) {
+  const previewOptions = { fetchMissingPreviews: false, ensurePreviewSchema: false };
   const explicitUpdates = communityUpdatesFor();
   if (explicitUpdates.length) {
-    return getCommunityUpdateCards(explicitUpdates.slice(0, limit));
+    return getCommunityUpdateCards(explicitUpdates.slice(0, limit), previewOptions);
   }
 
   try {
     const tokens = communityContextTokens();
-    const updates = await getRecentApprovedCommunityUpdates({ limit: 120 });
+    const updates = await getRecentApprovedCommunityUpdates({ limit: 120, ensureSchema: false });
     return getCommunityUpdateCards(
       updates.filter((update) => updateMatchesCommunity(update, tokens)).slice(0, limit),
+      previewOptions,
     );
   } catch (error) {
     console.error(error?.message || "Unable to load community updates for profile.");
@@ -266,6 +268,7 @@ function combinedCoverageItems(articleItems = [], updateItems = []) {
         href: update.linkUrl || update.pageUrl || "/updates",
         imageUrl: updateImage(update),
         source: cleanText(update.displayName || "Community member"),
+        profiles: communityUpdateProfileLinks(update.people),
         dateText: communityUpdateDate(update.createdAt),
         dateValue: update.createdAt,
         description,
@@ -342,7 +345,11 @@ const isTownProfile = communityKind() === "town";
 const towns = townsFor();
 const candidates = candidatesFor();
 const [articles, communityUpdates, candidatePreview] = await Promise.all([
-  enrichArticlesWithPreviews(articlesFor(), { limit: 10 }),
+  enrichArticlesWithPreviews(articlesFor(), {
+    limit: 10,
+    fetchMissingPreviews: false,
+    ensurePreviewSchema: false,
+  }),
   communityUpdatesForProfile({ limit: 8 }),
   enrichCandidatesWithLegislators(candidates.slice(0, PROFILE_PREVIEW_LIMIT)),
 ]);
@@ -513,9 +520,17 @@ const showCommunityBackground = Boolean(community && (!error || localDirectory))
                           </a>
                         </h3>
                         <div class="article-meta-inline">
-                          {item.source && <span>{item.type === "update" ? "By" : "Source"}: {item.source}</span>}
+                          {item.source && <span>{item.type === "update" ? "Submitted by" : "Source"}: {item.source}</span>}
                           {item.dateText && <span>{item.type === "update" ? "Updated" : "Published"}: {item.dateText}</span>}
                         </div>
+                        {item.type === "update" && item.profiles.length > 0 && (
+                          <div class="coverage-profiles">
+                            <span>People in this update</span>
+                            <ul aria-label="People in this update">
+                              {item.profiles.map(({ name, path }) => <li><a href={path}>{name}</a></li>)}
+                            </ul>
+                          </div>
+                        )}
                         {item.description && item.type === "update" && item.hasMoreDescription ? (
                           <>
                             <p>{item.previewDescription}</p>
@@ -953,6 +968,40 @@ const showCommunityBackground = Boolean(community && (!error || localDirectory))
     font-size: 0.72rem;
     font-weight: 900;
     padding: 4px 7px;
+  }
+
+  .coverage-profiles {
+    align-items: baseline;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    margin-top: 10px;
+  }
+
+  .coverage-profiles > span {
+    color: #4b5563;
+    font-size: 0.77rem;
+    font-weight: 900;
+  }
+
+  .coverage-profiles ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .coverage-profiles a {
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    border-radius: 6px;
+    color: #1e3a8a;
+    display: inline-block;
+    font-size: 0.86rem;
+    padding: 4px 8px;
+    text-underline-offset: 2px;
   }
 
   .coverage-more {

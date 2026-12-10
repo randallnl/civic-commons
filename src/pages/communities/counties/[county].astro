@@ -16,7 +16,7 @@ try {
   const countyName = titleCase(county);
   const [data, senateData, candidateData] = await Promise.all([
     getCountyCommunity(county, { articleLimit }),
-    getCommunities({ body: "senate", limit: 50, articleLimit }).catch(() => null),
+    getCommunities({ body: "senate", limit: 50, articleLimit: 0, view: "geography" }).catch(() => null),
     getCandidates({ county: countyName, electionYear: 2026, limit: 100 }).catch(() => null),
   ]);
   community = normalizeCountyProfile(

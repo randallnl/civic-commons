@@ -15,6 +15,7 @@ export async function getCommunities({
   limit = 25,
   offset = 0,
   articleLimit = 3,
+  view = "",
   runtimeEnv,
 } = {}) {
   const params = new URLSearchParams();
@@ -23,6 +24,7 @@ export async function getCommunities({
   if (limit) params.set("limit", String(limit));
   if (offset) params.set("offset", String(offset));
   if (articleLimit !== undefined && articleLimit !== null) params.set("articleLimit", String(articleLimit));
+  if (view) params.set("view", view);
 
   const query = params.toString();
   const response = await civicApiFetch(`${apiBase}/communities${query ? `?${query}` : ""}`, {

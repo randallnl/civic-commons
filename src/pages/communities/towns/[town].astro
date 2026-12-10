@@ -14,21 +14,36 @@ let community = null;
 let meta = {};
 let error = "";
 
-try {
-  const data = await getTownCommunity(town, { articleLimit });
-  community = normalizeTownProfile(data, town);
-  meta = data.meta || {};
-} catch (loadError) {
-  error = loadError?.message || "Unable to load town profile.";
+async function loadLocalDirectory(name) {
+  const localCommunity = await getTownLocalCommunity(env.d1_db, name);
+  if (!localCommunity) return null;
+  return { localCommunity, directory: await getLocalDirectory(env.d1_db, localCommunity.slug) };
 }
 
+let requestedTown = town;
+try { requestedTown = decodeURIComponent(town); } catch { /* Astro may already have decoded the route value. */ }
+requestedTown = requestedTown.trim().replace(/[-_]+/g, " ");
+const [stateResult, localResult] = await Promise.allSettled([
+  getTownCommunity(town, { articleLimit }),
+  loadLocalDirectory(requestedTown),
+]);
+if (stateResult.status === "fulfilled") {
+  community = normalizeTownProfile(stateResult.value, town);
+  meta = stateResult.value.meta || {};
+} else {
+  error = stateResult.reason?.message || "Unable to load town profile.";
+}
 let localDirectory = null;
 let localDirectoryError = false;
 try {
-  const localCommunity = await getTownLocalCommunity(env.d1_db, community?.name || town);
-  if (localCommunity) {
-    localDirectory = await getLocalDirectory(env.d1_db, localCommunity.slug);
-    if (!community) community = normalizeTownProfile({ name: localCommunity.name, county: localCommunity.county }, town);
+  if (localResult.status === "rejected") throw localResult.reason;
+  const canonicalName = community?.name;
+  const local = localResult.value || (canonicalName && canonicalName.toLowerCase() !== requestedTown.toLowerCase()
+    ? await loadLocalDirectory(canonicalName)
+    : null);
+  if (local) {
+    localDirectory = local.directory;
+    if (!community) community = normalizeTownProfile({ name: local.localCommunity.name, county: local.localCommunity.county }, town);
   }
 } catch (loadError) {
   console.error("Unable to load town local government", loadError);

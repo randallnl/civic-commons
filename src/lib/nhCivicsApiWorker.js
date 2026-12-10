@@ -1765,6 +1765,7 @@ function buildGeneralCourtUrl(rep) {
 
 async function handleCommunities(request, env) {
   const url = new URL(request.url);
+  const geographyOnly = url.searchParams.get("view") === "geography";
   const body = String(url.searchParams.get("body") || "all").toLowerCase();
   const q = String(url.searchParams.get("q") || "").trim();
   const limit = boundedNumber(url.searchParams.get("limit"), 50, 1, 50);
@@ -1862,10 +1863,12 @@ async function handleCommunities(request, env) {
 
   const communities = [];
 
-  for (const district of districts.results || []) {
-    communities.push(
-      await buildCommunityResponse(env, district, articleLimit)
-    );
+  if (geographyOnly) {
+    communities.push(...(districts.results || []).map(communityDistrictGeography));
+  } else {
+    for (const district of districts.results || []) {
+      communities.push(await buildCommunityResponse(env, district, articleLimit));
+    }
   }
 
   return json({
@@ -1876,7 +1879,7 @@ async function handleCommunities(request, env) {
       limit,
       offset,
       count: communities.length,
-      articleLimit,
+      articleLimit: geographyOnly ? 0 : articleLimit,
     },
   });
 }
@@ -1969,11 +1972,16 @@ async function handleCommunityCounty(request, env) {
     return json({ error: "County not found." }, 404);
   }
 
-  const districts = await getHouseDistrictsForCounty(env, county);
-  const representativeCounts = await getHouseRepresentativeCountsForCounty(
-    env,
-    county.source_county_id
-  );
+  const [districts, representativeCounts, totalHouseCounties] = await Promise.all([
+    getHouseDistrictsForCounty(env, county),
+    getHouseRepresentativeCountsForCounty(env, county.source_county_id),
+    env.DB.prepare(`
+      SELECT COUNT(DISTINCT LOWER(d.county)) AS total
+      FROM divisions d
+      WHERE d.type = 'house_district'
+        AND COALESCE(d.county, '') != ''
+    `).first(),
+  ]);
   const towns = new Set();
 
   for (const district of districts) {
@@ -1992,13 +2000,6 @@ async function handleCommunityCounty(request, env) {
     [...towns],
     articleLimit
   );
-
-  const totalHouseCounties = await env.DB.prepare(`
-    SELECT COUNT(DISTINCT LOWER(d.county)) AS total
-    FROM divisions d
-    WHERE d.type = 'house_district'
-      AND COALESCE(d.county, '') != ''
-  `).first();
 
   return json({
     counties: [
@@ -2563,20 +2564,8 @@ async function getCommunityDistrict(env, { body, county, districtNumber }) {
     .first();
 }
 
-async function buildCommunityResponse(env, district, articleLimit, options = {}) {
-  const representatives = await getRepresentativesForDistrict(env, district);
-  const senators =
-    options.includeSenators && district.body === "H"
-      ? await getSenatorsForHouseDistrict(env, district)
-      : [];
-  const relatedArticles = await getArticlesForCommunityPreview(
-    env,
-    district,
-    representatives,
-    articleLimit
-  );
-
-  const response = {
+function communityDistrictGeography(district) {
+  return {
     id: district.id,
     slug: district.slug,
     name: district.name,
@@ -2590,6 +2579,18 @@ async function buildCommunityResponse(env, district, articleLimit, options = {})
       district.communities_represented || district.towns_represented
     ),
     floterial: parseBooleanText(district.floterial ?? district.is_floterial_district),
+    seats: district.seats || null,
+  };
+}
+
+async function buildCommunityResponse(env, district, articleLimit, options = {}) {
+  const [representatives, senators] = await Promise.all([
+    getRepresentativesForDistrict(env, district),
+    options.includeSenators && district.body === "H" ? getSenatorsForHouseDistrict(env, district) : [],
+  ]);
+  const relatedArticles = await getArticlesForCommunityPreview(env, district, representatives, articleLimit);
+  const response = {
+    ...communityDistrictGeography(district),
     seats: district.seats || representatives.length || null,
     representativeSummary: {
       count: representatives.length,
