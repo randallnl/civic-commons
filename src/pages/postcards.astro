@@ -1,0 +1,242 @@
+---
+export const prerender = false;
+
+import TopNav from "../components/TopNav.astro";
+import SiteFooter from "../components/SiteFooter.astro";
+import { billDetailPath, getRollCallVotes, rollCallPath } from "../lib/billsApi";
+import { lookupLegislatorsByAddress } from "../lib/legislatorAddressLookup";
+import { normalizeWardNumber } from "../lib/legislativeSearch";
+import { POSTCARD_BILLS, POSTCARD_VOTE_YEAR, postcardLookupScope, postcardRollCallRows } from "../lib/postcardVotes";
+import { repName } from "../lib/repsApi";
+
+const formAction = "/postcards#postcard-results";
+const submitted = Astro.request.method === "POST";
+let address = "";
+let selectedWard = "";
+let lookup;
+let lookupError = "";
+
+if (submitted) {
+  Astro.response.headers.set("Cache-Control", "private, no-store");
+  try {
+    const input = await Astro.request.formData();
+    address = String(input.get("address") || "").trim().slice(0, 250);
+    selectedWard = normalizeWardNumber(input.get("ward"));
+    if (address) lookup = await lookupLegislatorsByAddress(address, { ward: selectedWard });
+    else lookupError = "Enter a New Hampshire street address or town to get started.";
+  } catch {
+    lookupError = "We couldn’t find your legislators right now. Check your address and try again.";
+  }
+}
+
+const { place, wardOptions, ward, needsWard, reps, districts } = postcardLookupScope(lookup);
+const hasMatch = Boolean(reps.length || districts.length);
+const records = new Map();
+if (hasMatch) {
+  const calls = POSTCARD_BILLS.flatMap((bill) => bill.calls.map((call) => ({ ...call, code: bill.code })))
+    .filter((call) => districts.some((d) => d.body === call.body) || reps.some((r) => r.chamber === chamber(call.body)));
+  // Roll calls are shared/cacheable across visitors; the address and filtered rows are not.
+  for (let index = 0; index < calls.length; index += 4) {
+    await Promise.all(calls.slice(index, index + 4).map(async (call) => {
+      try {
+        const data = await getRollCallVotes(call.code, call.sequence, { year: POSTCARD_VOTE_YEAR });
+        const rows = postcardRollCallRows(data, call, districts, reps);
+        const voted = new Set(rows.map((row) => row.employee));
+        const unlisted = reps.filter((rep) => rep.chamber === chamber(call.body) && !voted.has(String(rep.employeeno ?? "").trim())).map(repName).filter(Boolean);
+        records.set(key(call), { rows, unlisted, date: data.rollCall.votedate });
+      } catch {
+        records.set(key(call), { unavailable: true });
+      }
+    }));
+  }
+}
+
+function key(call) { return `${call.code}:${call.body}:${call.sequence}`; }
+function chamber(body) { return body === "S" ? "Senate" : "House"; }
+function profileHref(profile) { return profile ? `/people/${encodeURIComponent(profile)}` : ""; }
+function showDate(value) {
+  const date = new Date(value);
+  return value && Number.isFinite(date.getTime())
+    ? date.toLocaleDateString("en-US", { dateStyle: "medium", timeZone: "UTC" })
+    : "";
+}
+---
+
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Postcards to Your Legislators | NH Deserves Better</title>
+    <meta name="description" content="Find your New Hampshire legislators, look up recorded votes on six 2026 bills, and write a thank-you postcard." />
+    <link rel="canonical" href="https://nhdeservesbetter.com/postcards" />
+    <link rel="icon" href="/nhdb-logo-circle.png" />
+  </head>
+  <body>
+    <TopNav />
+    <main class="postcards">
+      <header class="hero">
+        <div>
+          <p class="eyebrow">New Hampshire postcard-writing event</p>
+          <h1>Postcards to your legislators</h1>
+          <p class="lede">Find out who represents you, look up their votes on six 2026 bills, and write a thank-you note for a vote that mattered to you.</p>
+        </div>
+        <div class="postmark" aria-hidden="true"><span>From<br />a neighbor<br />in N.H.</span></div>
+      </header>
+
+      <section class="lookup" aria-labelledby="find-heading">
+        <h2 id="find-heading">1. Find your legislators</h2>
+        <form action={formAction} method="post" data-postcard-form>
+          <label for="postcard-address">New Hampshire address</label>
+          <div class="form-row">
+            <input id="postcard-address" name="address" type="text" value={address} placeholder="Enter your street address and town" autocomplete="street-address" required maxlength="250" />
+            <button type="submit">Find my legislators</button>
+          </div>
+          <p class="hint">A town works too. In cities with ward-based districts, you may need to choose your ward.</p>
+        </form>
+      </section>
+
+      <section id="postcard-results" aria-labelledby="results-heading">
+        <h2 id="results-heading">2. Check the voting record</h2>
+        {lookupError && <p class="notice" role="alert">{lookupError}</p>}
+        {lookup?.search?.lookupWarning && <p class="notice">{lookup.search.lookupWarning}</p>}
+        {lookup && wardOptions.length > 0 && (
+          <form class="ward-form" action={formAction} method="post" data-postcard-form>
+            <input type="hidden" name="address" value={address} />
+            <label for="postcard-ward">{needsWard ? `Choose your ward in ${place} to see your results` : `Confirm or change your ${place} ward`}</label>
+            <div class="form-row">
+              <select id="postcard-ward" name="ward" required data-postcard-ward>
+                <option value="">Select a ward</option>
+                {wardOptions.map((option) => <option value={option} selected={String(option) === ward}>Ward {option}</option>)}
+              </select>
+              <button type="submit">Apply ward</button>
+            </div>
+          </form>
+        )}
+        {lookup && !needsWard && !hasMatch && <p class="notice">No districts matched. Try your street address, town, and ZIP code.</p>}
+        {hasMatch && (
+          <div class="roster">
+            <h3>Who represents {place || "you"}{ward ? `, Ward ${ward}` : ""} today</h3>
+            {reps.length ? <ul>
+              {reps.map((rep) => {
+                const href = profileHref(rep.slug || rep.personid || rep.id);
+                return <li>
+                  {href ? <a href={href}>{repName(rep)}</a> : <strong>{repName(rep)}</strong>}
+                  <span>{rep.chamber}{rep.district ? ` · ${rep.district}` : ""}</span>
+                </li>;
+              })}
+            </ul> : <p>The current roster did not return any names for this lookup.</p>}
+            <p class="hint">The votes below were cast in 2026. Some were cast by people who no longer represent your district. A person missing from a roll call is not necessarily absent or opposed.</p>
+          </div>
+        )}
+        {!hasMatch && <p class="hint">Search above for votes tied to your district, or open any bill below to see its full record.</p>}
+
+        <div class="bill-list">
+          {POSTCARD_BILLS.map((bill) => (
+            <article class="bill">
+              <div class="bill-top">
+                <span class="bill-code">{bill.code.replace(/([A-Z]+)(\d+)/, "$1 $2")}</span>
+                <h3>{bill.title}</h3>
+                <a class="bill-link" href={billDetailPath(bill.code, POSTCARD_VOTE_YEAR)}>Bill details <span aria-hidden="true">↗</span></a>
+              </div>
+              {bill.note && <p class="bill-note">{bill.note} <a href={bill.source}>Official record</a></p>}
+              {bill.calls.map((call) => {
+                const record = records.get(key({ ...call, code: bill.code }));
+                return <div class="motion">
+                  <div class="motion-title">
+                    <h4>{chamber(call.body)}: {call.motion}</h4>
+                    <a href={rollCallPath(bill.code, call.sequence, POSTCARD_VOTE_YEAR)}>{showDate(record?.date) ? `${showDate(record.date)} · ` : ""}Full roll call <span aria-hidden="true">↗</span></a>
+                  </div>
+                  {call.note && <p class="hint">{call.note}</p>}
+                  {record?.unavailable && <p class="hint">We couldn’t load this voting record. Try opening the full roll call above.</p>}
+                  {record?.rows && (record.rows.length ? <ul class="votes" aria-label="Recorded votes">
+                    {record.rows.map((row) => <li>
+                      <span>
+                        {row.profile ? <a href={profileHref(row.profile)}>{row.name}</a> : <strong>{row.name}</strong>}
+                        <small>{[row.district, row.current && "Current legislator in your results"].filter(Boolean).join(" · ")}</small>
+                      </span>
+                      <strong class="vote-label">{row.label}</strong>
+                    </li>)}
+                  </ul> : <p class="hint">No individual votes in this roll call matched your results.</p>)}
+                  {record?.unlisted?.length > 0 && <p class="hint">Current legislators not listed on this roll call: {record.unlisted.join(", ")}.</p>}
+                </div>;
+              })}
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section class="writing" aria-labelledby="write-heading">
+        <h2 id="write-heading">3. Write your postcard</h2>
+        <p>Pick a recorded vote you want to thank someone for. Name the bill and the motion, explain why it mattered to you, and sign with your name and town.</p>
+        <blockquote>
+          <p>Dear [name],</p>
+          <p>Thank you for voting [Yea/Nay] on the motion to [action] on [bill number]. This mattered to me because [your reason].</p>
+          <p>[Your name], [your town]</p>
+        </blockquote>
+        <p class="hint">Before mailing, confirm the recipient’s mailing address, especially if they’re no longer in office.</p>
+      </section>
+    </main>
+    <SiteFooter />
+  </body>
+</html>
+
+<script>
+  for (const form of document.querySelectorAll<HTMLFormElement>("[data-postcard-form]")) {
+    form.addEventListener("submit", () => {
+      const button = form.querySelector<HTMLButtonElement>("button[type=submit]");
+      if (!button) return;
+      button.dataset.originalLabel ||= button.textContent || "";
+      button.textContent = "Finding your results…";
+      button.disabled = true;
+    });
+    form.querySelector<HTMLSelectElement>("[data-postcard-ward]")?.addEventListener("change", () => form.requestSubmit());
+  }
+  window.addEventListener("pageshow", () => {
+    for (const button of document.querySelectorAll<HTMLButtonElement>("[data-postcard-form] button[data-original-label]")) {
+      button.textContent = button.dataset.originalLabel || "";
+      button.disabled = false;
+    }
+  });
+</script>
+
+<style>
+  .postcards { --ink: #1d2b47; --muted: #4f5b6f; --paper: #fffcf4; --line: #d9d4c5; width: min(100% - 2rem, 57rem); margin: 2rem auto 4rem; color: var(--ink); }
+  .postcards h2 { margin: 0 0 .75rem; font-size: clamp(1.3rem, 3vw, 1.75rem); }
+  .postcards a { color: #17498b; text-underline-offset: .17em; }
+  .hero { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 2rem; align-items: center; background: var(--paper); border: 1px solid var(--line); border-radius: .45rem; padding: clamp(1.45rem, 5vw, 3.5rem); position: relative; }
+  .hero::before { content: ""; position: absolute; top: 0; inset-inline: 0; height: .32rem; background: repeating-linear-gradient(120deg,#9a483d 0 1rem,transparent 1rem 2rem,#365c7d 2rem 3rem,transparent 3rem 4rem); border-radius: .45rem .45rem 0 0; }
+  .eyebrow { color: #7a3c32; font-size: .78rem; font-weight: 800; letter-spacing: .09em; text-transform: uppercase; margin: 0 0 .5rem; }
+  .hero h1 { font-size: clamp(2.3rem, 6.5vw, 4rem); font-weight: 850; line-height: 1; max-width: 13ch; margin: 0; }
+  .lede { margin: 1rem 0 0; font-size: 1.08rem; max-width: 49ch; }
+  .postmark { display: grid; place-items: center; width: 7.5rem; aspect-ratio: 1; color: #7a3c32; border: 3px double currentColor; outline: 1px dashed currentColor; outline-offset: 5px; border-radius: 50%; text-align: center; transform: rotate(10deg); font: 700 .83rem/1.25 Georgia, serif; text-transform: uppercase; letter-spacing: .09em; }
+  .postcards section { margin-top: 1.65rem; }
+  .lookup, .writing, .roster, .ward-form { background: #fff; border: 1px solid var(--line); border-radius: .5rem; padding: clamp(1rem, 3vw, 1.5rem); }
+  .postcards label { display: block; margin-bottom: .35rem; font-weight: 700; }
+  .form-row { display: flex; flex-wrap: wrap; align-items: stretch; gap: .55rem; }
+  .form-row :is(input, select) { flex: 1 1 14rem; min-width: 0; background: #fff; color: var(--ink); padding: .68rem .85rem; border: 1px solid #798699; border-radius: .3rem; font: inherit; }
+  .form-row button { background: var(--ink); color: #fff; border: 1px solid var(--ink); border-radius: .3rem; font: inherit; font-weight: 750; padding: .6rem .9rem; cursor: pointer; }
+  .form-row button:disabled { opacity: .8; cursor: wait; }
+  .hint, .bill-note { color: var(--muted); font-size: .94rem; margin: .55rem 0 0; }
+  .notice { background: #fff2d9; border-radius: .3rem; padding: .75rem 1rem; }
+  #postcard-results { scroll-margin-top: 5rem; }
+  .ward-form, .roster { margin-bottom: .85rem; }
+  .roster h3, .bill h3, .motion h4 { margin: 0; }
+  .roster ul { list-style: none; display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,13rem),1fr)); padding: 0; gap: .55rem 1rem; }
+  .roster li span, .votes small { display: block; color: var(--muted); font-size: .85rem; }
+  .roster li a, .votes a { font-weight: 700; }
+  .bill-list { display: grid; gap: .75rem; margin-top: .75rem; }
+  .bill { background: #fff; border: 1px solid var(--line); border-radius: .5rem; padding: 1rem; }
+  .bill-top, .motion-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: .4rem .75rem; }
+  .bill-top h3 { font-size: 1.12rem; }
+  .bill-code { background: var(--paper); color: #7a3c32; border: 1px solid var(--line); border-radius: .25rem; padding: .13rem .4rem; letter-spacing: .04em; font-size: .86rem; font-weight: 800; white-space: nowrap; }
+  .bill-link, .motion-title a { font-size: .88rem; }
+  .motion { margin-top: .75rem; padding-top: .65rem; border-top: 1px solid #e6e9ef; }
+  .motion h4 { font-size: 1rem; }
+  .votes { list-style: none; padding: 0; margin: .45rem 0 0; }
+  .votes li { display: flex; gap: .65rem; align-items: baseline; justify-content: space-between; border-bottom: 1px solid #e6e9ef; padding: .44rem 0; }
+  .votes li:last-child { border-bottom: 0; }
+  .votes small:empty { display: none; }
+  .vote-label { font-size: .88rem; text-align: right; background: #eef2f8; border-radius: .2rem; padding: .13rem .45rem; }
+  .writing blockquote { margin: .75rem 0; padding: .12rem 1rem; background: var(--paper); border-inline-start: .25rem solid #9a483d; }
+  @media (max-width: 36rem) { .hero { grid-template-columns: 1fr; } .postmark { display: none; } }
+</style>

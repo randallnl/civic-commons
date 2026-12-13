@@ -7,7 +7,7 @@ import TopNav from "../components/TopNav.astro";
 import SiteFooter from "../components/SiteFooter.astro";
 import { env } from "cloudflare:workers";
 import { getBillDetail, getBillSummaries } from "../lib/billsApi";
-import { civicApiBase, civicApiFetch } from "../lib/civicApi";
+import { lookupLegislatorsByAddress } from "../lib/legislatorAddressLookup";
 import {
   filterLegislativeRecordsByWard,
   filterLegislativeSearchResults,
@@ -27,7 +27,6 @@ import {
   isExcludedAlignmentMotion,
 } from "../lib/trackedBills";
 
-const API_BASE = civicApiBase();
 const FILTERED_REP_LIMIT = 600;
 const REP_OPTION_LIMIT = 600;
 const searchFilters = normalizeLegislativeSearchFilters(Astro.url.searchParams);
@@ -120,25 +119,7 @@ if (address) {
     // The lookup payload already includes the profile fields and cached alignment
     // data used by RepresentativeCard. Keep only a bounded vote sample so an
     // address with several House members cannot exhaust the Worker's render budget.
-    const response = await civicApiFetch(`${API_BASE}/reps/lookup?voteLimit=24`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        address,
-        ward: selectedWard,
-        resultType: "current-legislators",
-      }),
-    });
-
-    const data = await response.json();
-
-    if (!response.ok) {
-      throw new Error(data.error || "Something went wrong.");
-    }
-
-    lookupData = data;
+    lookupData = await lookupLegislatorsByAddress(address, { ward: selectedWard, voteLimit: 24 });
   } catch (error) {
     lookupError =
       error?.message || "Unable to look up representatives.";
