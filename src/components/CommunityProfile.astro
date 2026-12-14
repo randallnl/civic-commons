@@ -367,6 +367,7 @@ const legislatorLinks = communityLegislatorLinks({
   senateDistricts: (community?.senators || community?.senateRepresentatives || community?.senate_representatives || [])
     .map((senator) => senator.raw_district || senator.district),
 });
+const hasSidebar = !isTownProfile && Boolean(legislatorLinks.length || districts.length || towns.length);
 const allCandidatesHref = candidateDirectoryHref();
 const heroImage = communityImageUrl(community || {}) || communityPlaceholder.src;
 const showCommunityBackground = Boolean(community && (!error || localDirectory));
@@ -407,31 +408,39 @@ const showCommunityBackground = Boolean(community && (!error || localDirectory))
         <p class="status-message">{error}</p>
       ) : community ? (
         <>
-          <section class="hero">
+          <section class:list={[isTownProfile ? "town-hero" : "hero", isTownProfile && legislatorLinks.length > 0 && "town-hero-with-links"]} aria-labelledby="community-name">
             <div class="hero-copy">
               <p class="eyebrow">{profileLabel()}</p>
-              <h1>{cleanText(community.name)}</h1>
+              <h1 id="community-name">{cleanText(community.name)}</h1>
 
-              <div class="hero-meta">
+              {Boolean(community.label || community.county || community.seats || community.floterial || community.districtCount || community.representativeCount) && <div class="hero-meta">
                 {community.label && <span>{cleanText(community.label)}</span>}
                 {community.county && <span>{cleanText(community.county)}</span>}
                 {community.seats && <span>{community.seats} seats</span>}
                 {community.floterial && <span>Floterial</span>}
                 {community.districtCount && <span>{community.districtCount} districts</span>}
                 {community.representativeCount && <span>{community.representativeCount} reps</span>}
-              </div>
+              </div>}
             </div>
+            {isTownProfile && legislatorLinks.length > 0 && (
+              <nav class="town-hero-links" id="state-representation" aria-labelledby="legislator-quicklinks-heading">
+                <h2 id="legislator-quicklinks-heading">Find State Legislators</h2>
+                <ul>
+                  {legislatorLinks.map(({ label, href }) => <li><a href={href}>{label}</a></li>)}
+                </ul>
+              </nav>
+            )}
           </section>
 
           {(localDirectory || localDirectoryError) && <>
             <nav class="community-section-nav" aria-label="Community sections">
               <a href="#local-government">Local government</a>
-              <a href="#state-representation">State representation</a>
+              {legislatorLinks.length > 0 && <a href="#state-representation">State representation</a>}
               <a href="#community-coverage">Coverage and updates</a>
             </nav>
           </>}
-          <section class="content-grid">
-            <aside class="side-stack">
+          <section class:list={["content-grid", !hasSidebar && "content-grid-full"]}>
+            {hasSidebar && <aside class="side-stack">
               {legislatorLinks.length > 0 && (
                 <nav class="panel side-panel legislator-quicklinks" id="state-representation" aria-labelledby="legislator-quicklinks-heading">
                   <div class="section-heading">
@@ -490,7 +499,7 @@ const showCommunityBackground = Boolean(community && (!error || localDirectory))
                   </details>
                 )}
               </section>}
-            </aside>
+            </aside>}
             <div class="stack">
               {(localDirectory || localDirectoryError) && <CommunityLocalGovernment directory={localDirectory} failed={localDirectoryError} />}
               {error && localDirectory && <p class="status-message">State representation is temporarily unavailable. Local records remain available above.</p>}
@@ -709,6 +718,69 @@ const showCommunityBackground = Boolean(community && (!error || localDirectory))
     padding: 16px;
   }
 
+  .town-hero {
+    align-items: center;
+    background: linear-gradient(110deg, rgba(13, 23, 34, .96), rgba(24, 44, 61, .88));
+    border: 1px solid rgba(255, 255, 255, .23);
+    border-radius: 12px;
+    box-sizing: border-box;
+    display: grid;
+    gap: clamp(1.25rem, 4vw, 3rem);
+    margin: 14px 0 24px;
+    padding: clamp(1.15rem, 4vw, 2.75rem);
+  }
+
+  .town-hero-with-links {
+    grid-template-columns: minmax(0, 1fr) minmax(14rem, .55fr);
+  }
+
+  .town-hero .hero-copy {
+    background: none;
+    justify-self: stretch;
+    min-width: 0;
+    padding: 0;
+  }
+
+  .town-hero .eyebrow { color: #d5e7ee; margin-bottom: .6rem; }
+  .town-hero h1 {
+    color: #fffaf1;
+    font-size: clamp(2.1rem, 6vw, 4.1rem);
+    line-height: 1.05;
+    margin: 0;
+    overflow-wrap: anywhere;
+    text-shadow: none;
+  }
+
+  .town-hero .hero-meta { margin-top: 1rem; }
+  .town-hero .hero-meta span {
+    background: rgba(255, 255, 255, .11);
+    border-color: rgba(255, 255, 255, .27);
+    border-radius: 6px;
+    color: #fffaf1;
+  }
+
+  .town-hero-links {
+    border-left: 1px solid rgba(255, 255, 255, .28);
+    min-width: 0;
+    padding-left: clamp(1rem, 3vw, 2rem);
+  }
+
+  .town-hero-links h2 { color: #fffaf1; font-size: 1rem; margin: 0 0 .55rem; }
+  .town-hero-links ul { display: grid; gap: .45rem; list-style: none; margin: 0; padding: 0; }
+  .town-hero-links a {
+    background: #f5f9fb;
+    border: 1px solid #cedee6;
+    border-radius: 6px;
+    box-sizing: border-box;
+    color: #18384d;
+    display: block;
+    font-size: .9rem;
+    padding: .65rem .8rem;
+    text-underline-offset: 3px;
+  }
+  .town-hero-links a:hover { background: #dceef5; }
+  .town-hero-links a:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+
   .eyebrow {
     color: #6b4f2a;
     font-size: 0.78rem;
@@ -766,6 +838,11 @@ const showCommunityBackground = Boolean(community && (!error || localDirectory))
 
   .content-grid > .stack { grid-area: content; }
   .content-grid > .side-stack { grid-area: sidebar; }
+
+  .content-grid.content-grid-full {
+    grid-template-areas: "content";
+    grid-template-columns: minmax(0, 1fr);
+  }
 
   .legislator-quicklinks ul {
     display: grid;
@@ -1149,6 +1226,15 @@ const showCommunityBackground = Boolean(community && (!error || localDirectory))
     .section-action {
       justify-self: start;
       width: fit-content;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .town-hero-with-links { grid-template-columns: minmax(0, 1fr); }
+    .town-hero-links {
+      border-left: 0;
+      border-top: 1px solid rgba(255, 255, 255, .28);
+      padding: 1rem 0 0;
     }
   }
 </style>
