@@ -37,6 +37,17 @@ test('community-style drafts can submit a thought with policy tags and canonical
  assert.deepEqual(e.published.mentions,e.draft.mentions);
 });
 
+test('the shorter form keeps existing source and office details when editing a draft',async t=>{
+ const {db,bucket}=fixture(t);let e=await draft(db);
+ const file=await uploadEvidenceFile(db,bucket,author,{id:e.id,version:e.version,filename:'notes.pdf',bytes:new TextEncoder().encode('%PDF-')});
+ e=await saveEvidence(db,author,{id:e.id,version:e.version,draft:{...complete,attachments:[file.id]}});
+ e=await saveEvidence(db,author,{id:e.id,version:e.version,draft:{format:'community',summary:'Updated thought',sourceUrl:'https://example.test/corrected'}});
+ for(const key of ['title','roleKey','eventDate','sourceLocation','quote','stage','context','reviewerNote'])assert.equal(e.draft[key],complete[key]);
+ assert.deepEqual(e.draft.attachments,[file.id]);
+ assert.equal(e.draft.summary,'Updated thought');
+ assert.equal(e.draft.sourceUrl,'https://example.test/corrected');
+});
+
 test('community photo-only updates accept up to eight verified images that stay private until approved',async t=>{
  const {db,bucket}=fixture(t);let e=await draft(db),photos=[];
  const png=new Uint8Array([137,80,78,71,13,10,26,10,0]);
