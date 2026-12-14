@@ -1,5 +1,9 @@
 ---
 import CommunityUpdateFields from "./CommunityUpdateFields.astro";
+import EvidenceRecord from "./EvidenceRecord.astro";
+import { env } from "cloudflare:workers";
+import { profileCommunityFeed } from "../lib/profileCommunityFeed.js";
+import { publishedEvidence } from "../lib/volunteerEvidence.js";
 import {
   communityUpdateDate,
   getApprovedCommunityUpdate,
@@ -32,11 +36,18 @@ const {
   showAnchorLinks = false,
   sharePreviewUpdateId = 0,
   relatedPersonId = 0,
+  volunteerProfileSlug = "",
 } = Astro.props;
 
 const captureUpdateId = Number.isSafeInteger(Number(sharePreviewUpdateId)) && Number(sharePreviewUpdateId) > 0
   ? Number(sharePreviewUpdateId)
   : 0;
+const volunteerQuery = !captureUpdateId && volunteerProfileSlug && relatedPersonId
+  ? publishedEvidence(env.d1_db, { personId: relatedPersonId, newestPublishedFirst: true }).catch(error => {
+      console.error("Published profile updates unavailable", error);
+      return [];
+    })
+  : [];
 const captureUpdate = captureUpdateId
   ? await getApprovedCommunityUpdate(entityType, entityKey, captureUpdateId)
   : null;
@@ -46,11 +57,13 @@ const directUpdates = captureUpdateId
 const relatedUpdates = !captureUpdateId && relatedPersonId
   ? await getApprovedCommunityUpdatesForPerson(relatedPersonId, { limit: 12 })
   : [];
-const updates = [...directUpdates, ...relatedUpdates]
-  .filter((update, index, all) => all.findIndex((item) => item.id === update.id) === index)
-  .sort((first, second) => new Date(second.createdAt || 0).getTime() - new Date(first.createdAt || 0).getTime())
-  .slice(0, 12);
+const volunteerUpdates = await volunteerQuery;
+const feedItems = profileCommunityFeed([...directUpdates, ...relatedUpdates], volunteerUpdates);
+const updates = feedItems.filter(item => item.type === "community").map(item => item.entry);
 const updateCards = await getCommunityUpdateCards(updates, { fetchMissingPreviews });
+const cardsById = new Map(updateCards.map(card => [String(card.id), card]));
+const feedCards = feedItems.flatMap(item => item.type === "volunteer" ? [item] :
+  cardsById.has(String(item.entry.id)) ? [{ type: "community", entry: cardsById.get(String(item.entry.id)) }] : []);
 const adminSession = await currentAdminSession(Astro.request);
 const canModerateUpdates = canModerateContent(adminSession);
 const hasInstagramEmbeds = updateCards.some((card) => card.social?.type === "instagram");
@@ -214,9 +227,12 @@ function updatePermalink(update = {}) {
     </div>
   )}
 
-  {updateCards.length ? (
-    <div class="community-update-list">
-      {updateCards.map((update) => (
+  {feedCards.length ? (
+    <div class="community-update-list" id={volunteerUpdates.length ? "documented-updates" : undefined}>
+      {feedCards.map(({type,entry:update}) => type === "volunteer" ? (
+        <EvidenceRecord entry={update.evidence} personName={update.display_name} communityName={update.community_name}
+          publishedAt={update.published_at} communityFeedId={`volunteer-update-${update.id}`} />
+      ) : (
         <article
           id={(showAnchorLinks || captureUpdateId) ? communityUpdateAnchorId(update) || undefined : undefined}
           class:list={["community-update-card", (update.photoUrls?.length || update.linkUrl) && "has-media"]}
@@ -544,6 +560,9 @@ function updatePermalink(update = {}) {
   ) : (
     <p class="empty">No approved community updates yet.</p>
   )}
+  {volunteerUpdates.length > 0 && (
+    <p class="volunteer-update-archive"><a href={`/people/${encodeURIComponent(volunteerProfileSlug)}/updates`}>View all approved volunteer updates</a></p>
+  )}
 
   <dialog class="community-photo-dialog" aria-label="Community update photo">
     <div class="community-photo-dialog-toolbar">
@@ -797,6 +816,8 @@ function updatePermalink(update = {}) {
     gap: 12px;
     margin-top: 18px;
   }
+
+  #documented-updates { scroll-margin-top: 6rem; }
 
   .community-updates-panel-share-capture .community-update-list {
     margin-top: 0;

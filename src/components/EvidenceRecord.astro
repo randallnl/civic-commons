@@ -2,12 +2,17 @@
 import {evidenceKinds,evidenceIssues,evidencePolicies,actionStages} from '../lib/volunteerEvidence.js';
 import {safePublicUrl,localDateLabel} from '../lib/localDirectory.js';
 import EvidenceFreeStateThemes from './EvidenceFreeStateThemes.astro';
-const {entry,personName='',communityName='',publishedAt=''}=Astro.props;
+const {entry,personName='',communityName='',publishedAt='',communityFeedId=''}=Astro.props;
 const simple=entry.format==='community';
 const photoIds=entry.photos||[];
 const showSources=!simple||entry.sourceUrl||entry.sourceLocation||entry.attachments?.length||entry.capturedOn||entry.context||entry.decisionId;
 ---
-<article class="evidence-record">
+<article id={communityFeedId||undefined} class:list={['evidence-record',communityFeedId&&'evidence-record-in-feed']}>
+ {communityFeedId&&<header class="evidence-feed-head">
+   <span class="evidence-feed-badge">Volunteer update</span>
+   <time datetime={publishedAt.slice(0,10)}>{localDateLabel(publishedAt.slice(0,10))}</time>
+   <a href={`#${communityFeedId}`}>Link to update</a>
+ </header>}
  <p class="context">{[personName,(!simple||entry.roleKey!=='unknown')&&(entry.roleLabel||'Office or term not established')].filter(Boolean).join(' · ')}</p>
  <h3>{entry.title||(simple?'Community update':'Untitled update')}</h3>
  <p class="context">{[simple&&(entry.displayName||'Community member'),entry.eventDate&&localDateLabel(entry.eventDate),!simple&&evidenceKinds[entry.kind],(!simple||entry.stage!=='unknown')&&actionStages[entry.stage]].filter(Boolean).join(' · ')}</p>
@@ -28,3 +33,9 @@ const showSources=!simple||entry.sourceUrl||entry.sourceLocation||entry.attachme
 </article>
 <style>.evidence-record{padding:20px;border:1px solid #ccd5dc;border-radius:10px;margin:16px 0;background:white;color:#20313e}.evidence-record h3{margin:8px 0;font-size:1.15rem}.evidence-record p{line-height:1.6}.context,.topics{font-size:.85rem;color:#53616c}.text,blockquote{white-space:pre-wrap;overflow-wrap:anywhere}blockquote{border-left:3px solid #397868;padding-left:16px;margin:16px 0}summary{cursor:pointer;font-weight:750}a{color:#24495d;text-underline-offset:3px}</style>
 <style>.evidence-photos{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr));gap:.5rem;margin:.65rem 0}.evidence-photos img{width:100%;aspect-ratio:4/3;display:block;object-fit:cover;border-radius:6px;background:#edf2f5}</style>
+<style>
+ .evidence-record-in-feed{margin:0;border-color:#c7dcf1;scroll-margin-top:6rem}
+ .evidence-record-in-feed:target{outline:2px solid #2563eb;outline-offset:2px}
+ .evidence-feed-head{display:flex;align-items:center;flex-wrap:wrap;gap:.45rem .8rem;font-size:.83rem;font-weight:750;color:#53616c}
+ .evidence-feed-badge{border:1px solid #b4d5e8;border-radius:999px;background:#ebf5fb;color:#164b68;padding:.15rem .55rem}
+</style>

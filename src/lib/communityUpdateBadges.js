@@ -13,16 +13,15 @@ export function candidateUpdateIdentity(candidate, slug) {
   };
 }
 
-// Mirrors the two sources on a person profile: updates submitted directly to
-// the primary record and approved updates tagging the canonical person.
+// Mirrors the profile feed: direct and tagged community updates, plus published
+// volunteer updates for the canonical person.
 export async function peopleWithCommunityUpdates(db, people, identityFor) {
   if (!db || !people.length) return new Set();
   const identities = people.map((person) => {
     const identity = identityFor(person);
     return [canonicalId(identity.personId), identity.type, value(identity.key)];
   });
-  try {
-    const { results } = await db.prepare(`
+  const run = (includeVolunteer) => db.prepare(`
       WITH identities AS (
         SELECT CAST(key AS INTEGER) AS card_index,
                json_extract(value, '$[0]') AS person_id,
@@ -39,7 +38,16 @@ export async function peopleWithCommunityUpdates(db, people, identityFor) {
         INNER JOIN community_updates u ON u.id = m.update_id
         WHERE m.person_id = i.person_id AND u.status = 'approved'
       ))
+      ${includeVolunteer ? `OR (i.person_id IS NOT NULL AND EXISTS (
+        SELECT 1 FROM volunteer_evidence e
+        WHERE e.person_id = i.person_id AND e.published_json IS NOT NULL AND e.published_at IS NOT NULL
+      ))` : ""}
     `).bind(JSON.stringify(identities)).all();
+  try {
+    const { results } = await run(true).catch(error => {
+      if (/no such table: volunteer_evidence/i.test(error?.message || "")) return run(false);
+      throw error;
+    });
     return new Set((results || []).map(({ card_index }) => people[card_index]));
   } catch (error) {
     // Missing optional update tables should not break the people directory.

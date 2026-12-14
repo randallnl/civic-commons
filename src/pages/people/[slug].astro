@@ -1,5 +1,4 @@
 ---
-import PersonEvidence from "../../components/PersonEvidence.astro";
 export const prerender = false;
 
 import { env } from "cloudflare:workers";
@@ -2218,8 +2217,6 @@ function uniqueTowns(towns = []) {
           )}
 
           <LocalProfileRoles profile={governmentProfile} showRoles={false} />
-          <PersonEvidence personId={canonicalPersonId} />
-
           <section class="panel community-context-panel">
             <div class="section-heading split-heading">
               <div>
@@ -2270,6 +2267,7 @@ function uniqueTowns(towns = []) {
                   fetchMissingPreviews={false}
                   showAnchorLinks={!communityUpdateShareCapture}
                   relatedPersonId={canonicalPersonId}
+                  volunteerProfileSlug={canonicalProfileSlug}
                 />
               </div>
 
