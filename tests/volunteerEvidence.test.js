@@ -21,6 +21,19 @@ async function draft(db,who=author){await membership(db,who);return createEviden
 const complete={kind:'recording',roleKey:'local-office:1',title:'Recorded proposal',eventDate:'2026-11-09',capturedOn:'2026-11-30',sourceUrl:'https://example.test/meeting',sourceLocation:'00:42:15',summary:'The member proposed changing the service budget.',quote:'A quoted passage.',stage:'proposed',issue:'libraries',policy:'funding',context:'Potential effect requires further evidence.',reviewerNote:'Private context for reviewer',decisionId:null,attachments:[]};
 async function pending(db,who=author){let e=await draft(db,who);e=await saveEvidence(db,who,{id:e.id,version:e.version,draft:complete});return submitEvidence(db,who,{id:e.id,version:e.version});}
 
+test('shared inbox evidence stays reviewer-only and omits own pending submissions',async t=>{
+ const {db}=fixture(t);
+ const own=await createEvidence(db,admin,{communityId:1,personId:1,requestKey:crypto.randomUUID()});
+ const edit=await saveEvidence(db,admin,{id:own.id,version:own.version,draft:complete});
+ const ownPending=await submitEvidence(db,admin,{id:edit.id,version:edit.version});
+ const otherDraft=await draft(db,author);
+ const otherEdit=await saveEvidence(db,author,{id:otherDraft.id,version:otherDraft.version,draft:complete});
+ const otherPending=await submitEvidence(db,author,{id:otherEdit.id,version:otherEdit.version});
+ assert.deepEqual((await listEvidence(db,admin,{queue:true,excludeOwn:true})).map(row=>row.id),[otherPending.id]);
+ assert.deepEqual((await listEvidence(db,admin)).map(row=>row.id),[ownPending.id]);
+ await assert.rejects(listEvidence(db,author,{queue:true,excludeOwn:true}),{status:403});
+});
+
 test('community-style drafts can submit a thought with policy tags and canonical mentions, without publishing email',async t=>{
  const {db}=fixture(t);let e=await draft(db);
  const tags=Object.keys(budgetPolicyTags);

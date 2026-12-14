@@ -2,6 +2,7 @@
 export const prerender=false;
 import {env} from 'cloudflare:workers';
 import Layout from '../../components/MeetingDecisionLayout.astro';
+import VolunteerNav from '../../components/VolunteerNav.astro';
 import {currentAdminSession} from '../../lib/adminAuth';
 import {canSubmitLocalChanges,canReviewLocalChanges,changeStatusLabels} from '../../lib/localChangeReview.js';
 import {getDecisionBodies,getDecisionPeople,getDecisionTarget,getDecisionSubmission,listDecisionSubmissions,decisionOutcomes,voteMethods,namedVotes,decisionSourceKinds} from '../../lib/meetingDecisions.js';
@@ -22,8 +23,9 @@ const values={meetingLabel:'Regular meeting',outcome:'unknown',voteMethod:'not_r
 const data={decisionId,parentId:revision?.id||null,baselineToken:target?.baselineToken,peopleByBody,namedVotes,initialVotes:values.votes};
 ---
 <Layout title="Record a meeting decision" privatePage>
+<VolunteerNav session={session}/>
 <nav class="actions"><a href="/communities/towns/Londonderry/decisions">Published decisions</a><a href="/volunteer/local-government">Profile and role updates</a></nav>
-<header><p class="eyebrow">Londonderry · Volunteer workspace</p><h1>{decisionId?'Correct a meeting decision':'Record a meeting decision'}</h1><p>Describe one decision, link to the minutes or recording, and submit it for review. An administrator checks every record before it goes live.</p></header>
+<header><p class="eyebrow">Londonderry · Workspace</p><h1>{decisionId?'Correct a meeting decision':'Record a meeting decision'}</h1><p>Describe one decision, link to the minutes or recording, and submit it for review. An administrator checks every record before it goes live.</p></header>
 {!session?<section class="panel"><h2>Sign in to record a decision</h2><p>Use your approved volunteer account.</p><a class="button" href="/volunteer/sign-in">Sign in</a><p>New here? <a href="/volunteer-reviewers">Apply to volunteer</a>.</p></section>:<>
 <nav class="actions"><a href="#my-submissions">My submissions</a>{canReviewLocalChanges(session)&&<a href="/volunteer/meeting-reviews">Review meeting decisions</a>}</nav>
 {error&&<p role="alert" class="notice">{error}</p>}

@@ -2,7 +2,7 @@
 export const prerender = false;
 
 const area = Astro.params.area || "";
-const allowedAreas = ["profiles", "moderation", "reviewers", "data"];
+const allowedAreas = ["overview", "profiles", "moderation", "reviewers", "data"];
 
 if (!allowedAreas.includes(area)) {
   return Astro.redirect("/admin", 302);

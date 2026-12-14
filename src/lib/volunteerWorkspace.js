@@ -14,15 +14,19 @@ export async function taskCatalog(db){
  return [...people.values()].map(r=>({personId:r.personId,kind:'profile',recordId:r.personId,name:r.name,slug:r.slug,detail:'Biography and public contact details',verifiedOn:r.profileVerifiedOn})).concat(d.officeRoles.map(r=>({personId:r.personId,kind:'office-role',recordId:r.id,name:r.name,slug:r.slug,detail:r.governingBodyName+' · '+r.officeTitle,verifiedOn:r.verifiedOn})),d.candidateRoles.map(r=>({personId:r.personId,kind:'candidate-role',recordId:r.id,name:r.name,slug:r.slug,detail:r.contestName+' · '+r.electionDate,verifiedOn:r.verifiedOn})));
 }
 const same=(a,b)=>a.personId===b.person_id&&a.kind===b.kind&&a.recordId===b.record_id;
-export async function workspaceOverview(db,session){
- const email=actor(session),catalog=await taskCatalog(db);
- const active=(await db.prepare("SELECT person_id,kind,record_id FROM local_volunteer_tasks WHERE status IN ('in_progress','submitted') OR (status='published' AND updated_at>=datetime('now','-30 days')) UNION SELECT person_id,kind,record_id FROM local_change_submissions WHERE status='pending'").all()).results;
+export async function listMyWorkspaceTasks(db,session){
+ const email=actor(session);
  const mine=(await db.prepare(`SELECT t.*,p.display_name,p.slug,s.status AS review_status,r.review_note,
  (SELECT count(*) FROM local_task_help h WHERE h.task_id=t.id AND h.answered_at IS NULL) AS help_open
  FROM local_volunteer_tasks t JOIN d1_people p ON p.id=t.person_id LEFT JOIN local_change_submissions s ON s.id=t.submission_id
  LEFT JOIN local_change_reviews r ON r.submission_id=s.id WHERE t.owner=? ORDER BY t.id DESC LIMIT 200`).bind(email).all()).results;
+ return mine.map(({draft_json,base_json,...t})=>t);
+}
+export async function workspaceOverview(db,session){
+ actor(session);
+ const [catalog,active,mine]=await Promise.all([taskCatalog(db),db.prepare("SELECT person_id,kind,record_id FROM local_volunteer_tasks WHERE status IN ('in_progress','submitted') OR (status='published' AND updated_at>=datetime('now','-30 days')) UNION SELECT person_id,kind,record_id FROM local_change_submissions WHERE status='pending'").all(),listMyWorkspaceTasks(db,session)]);
  // Never expose other volunteers' drafts in the task list.
- return {available:catalog.filter(a=>!active.some(b=>same(a,b))),mine:mine.map(({draft_json,base_json,...t})=>t)};
+ return {available:catalog.filter(a=>!active.results.some(b=>same(a,b))),mine};
 }
 export async function getTask(db,session,taskId){const email=actor(session);parse(id,taskId);const t=await db.prepare(`SELECT t.*,p.display_name,p.slug,s.status AS review_status,r.review_note
  FROM local_volunteer_tasks t JOIN d1_people p ON p.id=t.person_id LEFT JOIN local_change_submissions s ON s.id=t.submission_id LEFT JOIN local_change_reviews r ON r.submission_id=s.id

@@ -91,7 +91,14 @@ const requestedArea =
   "overview";
 const adminAreaOptions = ["overview", "profiles", "moderation", "reviewers", "data"];
 const adminArea = adminAreaOptions.includes(requestedArea) ? requestedArea : "overview";
-const areaTitles = { overview: "Admin dashboard", profiles: "Profile tools", moderation: "Moderation", reviewers: "Reviewer access", data: "Data tools" };
+Astro.response.headers.set("Cache-Control", "private, no-store");
+if (session && requestedArea === "overview" && !Astro.url.searchParams.has("area") && /^\/admin\/?$/.test(Astro.url.pathname)) {
+  const landing = new URL("/workspace", Astro.url);
+  if (message) landing.searchParams.set("message", message);
+  if (error) landing.searchParams.set("error", error);
+  return Astro.redirect(landing.pathname + landing.search, 303);
+}
+const areaTitles = { overview: "Site tools overview", profiles: "Profile tools", moderation: "Moderation", reviewers: "Reviewer access", data: "Data tools" };
 const gapOfficeOptions = [
   { value: "", label: "All offices" },
   { value: "State Representative", label: "State Representative" },
@@ -368,7 +375,7 @@ function profileTrafficDate(value = "") {
     <meta property="og:image:height" content="1000" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:image" content="https://nhdeservesbetter.com/nhdb-seo-image.png" />
-    <title>Admin | NH Deserves Better</title>
+    <title>{session ? areaTitles[adminArea] : "Workspace sign-in"} | NH Deserves Better</title>
     <meta name="robots" content="noindex" />
   </head>
 
@@ -379,10 +386,10 @@ function profileTrafficDate(value = "") {
 
       <section class:list={["hero", session && "admin-hero"]}>
         <div>
-          <p class="eyebrow">Admin</p>
-          <h1>{session ? areaTitles[adminArea] : "Admin sign-in"}</h1>
+          <p class="eyebrow">Workspace</p>
+          <h1>{session ? areaTitles[adminArea] : "Workspace sign-in"}</h1>
           <p class="lede">
-            {session ? "Review submissions, manage volunteers, and maintain site records." : "Use a sign-in link to access your admin tools."}
+            {session ? "Review submissions, manage volunteers, and maintain site records." : "Volunteers and admins sign in here. Enter the email address for your approved account."}
           </p>
         </div>
         {session && (
@@ -406,7 +413,7 @@ function profileTrafficDate(value = "") {
 
       {!session ? (
         <form class="panel login-panel" action="/api/admin/request-login" method="post">
-          <label for="email">Admin email</label>
+          <label for="email">Email address</label>
           <input
             id="email"
             name="email"
@@ -415,13 +422,15 @@ function profileTrafficDate(value = "") {
             autocomplete="email"
             required
           />
-          <button type="submit">Send magic link</button>
+          <button type="submit">Send sign-in link</button>
+          <p>Need an account? <a href="/volunteer-reviewers">Apply to volunteer</a>.</p>
         </form>
       ) : (
         <div class="admin-grid">
           <section class="panel admin-toc" aria-label="Admin workspace">
             <nav class="admin-links" aria-label="Admin sections">
-              <a href="/admin" aria-current={adminArea === "overview" ? "page" : undefined}>Overview</a>
+              <a href="/workspace">Workspace</a>
+              <a href="/admin/overview" aria-current={adminArea === "overview" ? "page" : undefined}>Site tools overview</a>
               {userCanModerateContent && <a href="/admin/moderation" aria-current={adminArea === "moderation" ? "page" : undefined}>Moderation</a>}
               {userCanManageReviewers && <a href="/admin/volunteer-activity">Volunteer activity</a>}
               {userCanManageReviewers && <a href="/admin/reviewers" aria-current={adminArea === "reviewers" ? "page" : undefined}>Reviewers</a>}
@@ -481,7 +490,7 @@ function profileTrafficDate(value = "") {
               {userCanUseSourceDataTools && <a href="/admin/votes">Vote review</a>}
               {userCanUseSourceDataTools && <a href="/admin/legislator-roster">Legislator roster check</a>}
               {userCanUseSourceDataTools && <a href="/admin/local-government">Local government</a>}
-              {userCanEditProfiles && <a href="/volunteer/dashboard">Volunteer dashboard</a>}
+              {userCanEditProfiles && <a href="/workspace?view=town">Town coverage</a>}
               {userCanUseSourceDataTools && <a href="/admin/local-changes">Review local updates</a>}
               {userCanEditProfiles && <a href="/volunteer/meeting-decisions">Record a meeting decision</a>}
               {userCanUseSourceDataTools && <a href="/admin/meeting-decisions">Review meeting decisions</a>}
@@ -596,7 +605,7 @@ function profileTrafficDate(value = "") {
             </div>
 
             <form class="stack-form reviewer-create-form" action="/api/admin/reviewers" method="post">
-              <input type="hidden" name="redirectTo" value="/admin#reviewer-access" />
+              <input type="hidden" name="redirectTo" value="/admin/reviewers#reviewer-access" />
               <div class="panel-heading compact-subheading">
                 <p class="eyebrow">Manual Access</p>
                 <h3>Add or update a reviewer by email</h3>
@@ -656,7 +665,7 @@ function profileTrafficDate(value = "") {
 
                     <form class="reviewer-access-form" action="/api/admin/reviewers" method="post">
                       <input type="hidden" name="id" value={reviewer.id} />
-                      <input type="hidden" name="redirectTo" value="/admin#reviewer-access" />
+                      <input type="hidden" name="redirectTo" value="/admin/reviewers#reviewer-access" />
                       <div class="form-grid three">
                         <label>
                           Role
@@ -712,7 +721,7 @@ function profileTrafficDate(value = "") {
             </datalist>
 
             <form class="stack-form bill-admin-form" action="/api/admin/bills" method="post">
-              <input type="hidden" name="redirectTo" value="/admin#bill-admin" />
+              <input type="hidden" name="redirectTo" value="/admin/data#bill-admin" />
 
               <label>
                 Select existing bill
@@ -1017,7 +1026,7 @@ function profileTrafficDate(value = "") {
                       >
                         <input type="hidden" name="entityType" value="community-update" />
                         <input type="hidden" name="id" value={update.id} />
-                        <input type="hidden" name="redirectTo" value="/admin#community-updates" />
+                        <input type="hidden" name="redirectTo" value="/admin/moderation#community-updates" />
                         <label>
                           Reviewer note
                           <input name="moderatorNote" value={cleanText(update.moderatorNote)} placeholder="Optional source/checklist note" />
@@ -1405,7 +1414,7 @@ function profileTrafficDate(value = "") {
                       >
                         <input type="hidden" name="entityType" value="article-submission" />
                         <input type="hidden" name="id" value={submission.id} />
-                        <input type="hidden" name="redirectTo" value="/admin#article-submissions" />
+                        <input type="hidden" name="redirectTo" value="/admin/moderation#article-submissions" />
                         <label>
                           Reviewer note
                           <input name="moderatorNote" value={cleanText(submission.moderatorNote)} placeholder="Optional source/checklist note" />
@@ -1549,7 +1558,7 @@ function profileTrafficDate(value = "") {
                       >
                         <input type="hidden" name="entityType" value="endorsement" />
                         <input type="hidden" name="id" value={endorsement.id} />
-                        <input type="hidden" name="redirectTo" value="/admin#endorsement-submissions" />
+                        <input type="hidden" name="redirectTo" value="/admin/moderation#endorsement-submissions" />
                         <label>
                           Reviewer note
                           <input name="moderatorNote" value={cleanText(endorsement.moderatorNote)} placeholder="Optional source/checklist note" />
@@ -1576,7 +1585,7 @@ function profileTrafficDate(value = "") {
                       @htmx:after-request="busy = false; if ($event.detail.successful && ['approve', 'reject'].includes(lastAction)) $el.closest('article')?.remove()"
                     >
                         <input type="hidden" name="id" value={endorsement.id} />
-                        <input type="hidden" name="redirectTo" value="/admin#endorsement-submissions" />
+                        <input type="hidden" name="redirectTo" value="/admin/moderation#endorsement-submissions" />
                         <div class="moderation-actions">
                           <button type="submit" name="action" value="approve" @click="lastAction = 'approve'" :disabled="busy">Approve</button>
                           <button class="secondary danger" type="submit" name="action" value="reject" @click="lastAction = 'reject'" :disabled="busy">Reject</button>
@@ -1780,7 +1789,7 @@ function profileTrafficDate(value = "") {
               enctype="multipart/form-data"
             >
               <input type="hidden" name="entityType" value="organization-logo" />
-              <input type="hidden" name="redirectTo" value="/admin#organizations-admin" />
+              <input type="hidden" name="redirectTo" value="/admin/data#organizations-admin" />
 
               <div class="panel-heading compact-subheading">
                 <p class="eyebrow">Logo Upload</p>
@@ -1828,7 +1837,7 @@ function profileTrafficDate(value = "") {
               enctype="multipart/form-data"
             >
               <input type="hidden" name="action" value="save-comment" />
-              <input type="hidden" name="redirectTo" value="/admin#organizations-admin" />
+              <input type="hidden" name="redirectTo" value="/admin/data#organizations-admin" />
 
               <div class="panel-heading compact-subheading">
                 <p class="eyebrow">Bill Stance</p>
@@ -1948,7 +1957,7 @@ function profileTrafficDate(value = "") {
 
             <form class="stack-form endorsement-admin-form" action="/api/admin/endorsements" method="post" enctype="multipart/form-data">
               <input type="hidden" name="action" value="save" />
-              <input type="hidden" name="redirectTo" value="/admin#organizations-admin" />
+              <input type="hidden" name="redirectTo" value="/admin/data#organizations-admin" />
               <input id="endorsementCandidateSlug" type="hidden" name="candidateSlug" />
               <input id="endorsementCandidateName" type="hidden" name="candidateName" />
               <input id="endorsementCandidateOffice" type="hidden" name="office" />

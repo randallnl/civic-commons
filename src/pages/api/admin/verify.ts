@@ -24,7 +24,7 @@ export async function GET({ request }) {
       console.error("Unable to record admin sign-in audit event:", auditError);
     }
     return redirectWithCookie(
-      new URL(volunteer ? "/volunteer/dashboard" : "/admin?message=Signed%20in", request.url),
+      new URL("/workspace?message=Signed%20in", request.url),
       sessionCookie(session.sessionToken),
     );
   } catch (error) {

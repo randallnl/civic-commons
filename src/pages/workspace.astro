@@ -1,0 +1,140 @@
+---
+export const prerender=false;
+import {env} from 'cloudflare:workers';
+import Layout from '../components/MeetingDecisionLayout.astro';
+import {canEditOrganizations,canModerateContent,canReviewProfiles,canUploadAssets,canUseSourceDataTools,currentAdminSession} from '../lib/adminAuth';
+import {volunteerTowns,townCoverage,listEvidence,evidenceStateLabel} from '../lib/volunteerEvidence.js';
+import {canSubmitLocalChanges,canReviewLocalChanges,changeStatusLabels,listLocalChanges} from '../lib/localChangeReview.js';
+import {listDecisionSubmissions} from '../lib/meetingDecisions.js';
+import {listMyWorkspaceTasks,taskLabels,taskStates} from '../lib/volunteerWorkspace.js';
+import {newestWorkspaceEntries,workspaceHref,workspaceReviewEntries,workspaceView} from '../lib/sharedWorkspace.js';
+import {safePublicUrl} from '../lib/localDirectory.js';
+import {reviewerRoleLabel} from '../lib/volunteerReviewers.js';
+import profileIcon from '../assets/profile icon.png';
+
+const session=await currentAdminSession(Astro.request);
+Astro.response.headers.set('Cache-Control','private, no-store');
+if(!session)return Astro.redirect('/admin',303);
+const params=Astro.url.searchParams;
+const canContribute=canSubmitLocalChanges(session), canReviewLocal=canReviewLocalChanges(session), canModerate=canModerateContent(session);
+const canReview=canReviewLocal||canModerate;
+const canUseData=canEditOrganizations(session)||canUploadAssets(session)||canUseSourceDataTools(session);
+const view=workspaceView(params.get('view'),{canContribute,canReview});
+const db=env.d1_db;
+let towns=[],coverage=null,work=[],reviewItems=[],error='';
+
+async function readOr(run, fallback) {
+  try {return await run();} catch(cause){
+    console.error('Shared workspace section unavailable',cause);
+    error='Some workspace items could not be loaded. You can still open the individual tools below.';
+    return fallback;
+  }
+}
+
+if(view==='town'){
+  towns=await readOr(()=>volunteerTowns(db,session),[]);
+  const requestedTown=Number(params.get('town'));
+  const selected=towns.find(t=>t.id===requestedTown)||towns[0];
+  if(selected)coverage=await readOr(()=>townCoverage(db,session,selected.id),null);
+}
+if(view==='work'){
+  const [updates,tasks,profiles,meetings]=await Promise.all([
+    readOr(()=>listEvidence(db,session),[]),
+    readOr(()=>listMyWorkspaceTasks(db,session),[]),
+    readOr(()=>listLocalChanges(db,session),{rows:[]}),
+    readOr(()=>listDecisionSubmissions(db,session),{rows:[]}),
+  ]);
+  const linkedSubmissions=new Set(tasks.map(t=>t.submission_id));
+  work=newestWorkspaceEntries([
+    ...updates.map(e=>({href:`/volunteer/evidence/${e.id}`,title:e.title||e.display_name,type:'Person update',context:e.community_name,status:evidenceStateLabel(e),date:e.updated_at,note:e.review_note,help:e.help_answer})),
+    ...tasks.map(t=>({href:`/volunteer/local-government/tasks/${t.id}`,title:t.display_name,type:taskLabels[t.kind],status:changeStatusLabels[t.review_status]||taskStates[t.status],date:t.updated_at,note:t.review_note})),
+    ...profiles.rows.filter(p=>!linkedSubmissions.has(p.id)).map(p=>({href:`/volunteer/local-government/submissions/${p.id}`,title:p.display_name,type:'Profile or role change',status:changeStatusLabels[p.status],date:p.created_at,note:p.review_note})),
+    ...meetings.rows.map(m=>({href:`/volunteer/meeting-submissions/${m.id}`,title:m.title||'Meeting decision',type:'Meeting decision',context:m.body_name,status:changeStatusLabels[m.status],date:m.created_at})),
+  ]);
+}
+if(view==='review'&&canReviewLocal){
+  const [updates,profiles,meetings]=await Promise.all([
+    readOr(()=>listEvidence(db,session,{queue:true,excludeOwn:true}),[]),
+    readOr(()=>listLocalChanges(db,session,{queue:true,status:'pending'}),{rows:[]}),
+    readOr(()=>listDecisionSubmissions(db,session,{queue:true,status:'pending'}),{rows:[]}),
+  ]);
+  reviewItems=workspaceReviewEntries({updates,profiles:profiles.rows,meetings:meetings.rows},session.email);
+}
+const showAll=params.get('coverage')==='all'||(canReviewLocal&&!params.has('coverage'));
+const people=coverage?.people.filter(p=>showAll||p.mine)||[];
+const tabs=[['overview','Overview'],...(canContribute?[['town','Town coverage'],['work','My work']]:[]),...(canReview?[['review','Review inbox']]:[])];
+---
+<Layout title="Workspace" privatePage>
+<header class="dashboard-header">
+  <div><p class="eyebrow">NH Deserves Better</p><h1>Workspace</h1><p>Find your assignments, submit updates, and track what happens next.</p></div>
+  <div class="dashboard-account"><p><strong>{reviewerRoleLabel(session.role)}</strong><br />{session.email}</p><form action="/api/admin/logout" method="post"><button type="submit" class="secondary">Sign out</button></form></div>
+</header>
+<nav class="workspace-tabs" aria-label="Workspace sections">{tabs.map(([key,label])=><a href={workspaceHref(key)} aria-current={view===key?'page':undefined}>{label}</a>)}</nav>
+{params.get('message')&&<p class="hint" role="status">{params.get('message')}</p>}
+{params.get('error')&&<p class="notice" role="alert">{params.get('error')}</p>}
+{error&&<p role="alert" class="notice">{error}</p>}
+{view==='overview'&&<div class="workspace-actions">
+  {canContribute&&<>
+    <section class="panel"><h2>Submit a person update</h2><p>Choose someone from town coverage. Staff and volunteers use the same update form.</p><a href={workspaceHref('town')}>Open town coverage</a></section>
+    <section class="panel"><h2>Find sources</h2><p>Browse collected sources and turn one into a draft update.</p><a href="/volunteer/source-feed">Open source feed</a></section>
+    <section class="panel"><h2>Update a profile or role</h2><p>Work on public profiles, officeholders, or candidates.</p><a href="/volunteer/local-government">Local profile tasks</a>{canReviewProfiles(session)&&<> · <a href="/admin/profiles">State profile tools</a></>}</section>
+    <section class="panel"><h2>Record a meeting decision</h2><p>Submit a decision with a link to the minutes or recording.</p><a href="/volunteer/meeting-decisions">Open meeting form</a></section>
+  </>}
+  {canReview&&<section class="panel"><h2>Review submissions</h2><p>Find incoming work your role is authorized to review.</p><a href={workspaceHref('review')}>Open review inbox</a></section>}
+  {canUseData&&<section class="panel"><h2>Site tools</h2><p>Open site maintenance and reference tools available to your role.</p><a href="/admin/data">Data and content tools</a> · <a href="/admin/overview">Site tools overview</a></section>}
+  {canReviewLocal&&<section class="panel"><h2>Manage coverage</h2><p>Manage assignments and reviewer access, or track submitted volunteer work.</p><a href="/volunteer/assignments">Town assignments</a> · <a href="/admin/reviewers">Reviewer access</a> · <a href="/admin/volunteer-activity">Volunteer activity</a></section>}
+</div>}
+{view==='town'&&<>
+{towns.length>1&&<form method="get" action="/workspace" class="filters"><input type="hidden" name="view" value="town" /><label>Town<select name="town">{towns.map(t=><option value={t.id} selected={coverage?.community.id===t.id}>{t.name}</option>)}</select></label><button>Open town</button></form>}
+{!error&&!towns.length&&<section class="panel"><h2>No town assigned yet</h2><p>Ask your coordinator to assign a town. Its roster will be included automatically. You can still work on state profiles.</p><a href="/admin/profiles">State profile tools</a></section>}
+{coverage&&<div class="dashboard-grid"><section><p class="eyebrow">{coverage.community.name}</p><div class="actions"><h2>{showAll?'Town coverage':'People assigned to you'}</h2><a href={`${workspaceHref('town',coverage.community.id)}&coverage=${showAll?'mine':'all'}`}>{showAll?'My people':'View full town roster'}</a></div>
+<p class="hint">Your town assignment includes everyone on the roster, except individual exclusions. New people are included automatically.</p>
+{!people.length&&<p class="empty">No people are currently assigned to you in this town. View the full roster to see coverage and any exclusions.</p>}
+<div class="people-grid">{people.map(p=><article class="panel person"><div class="person-heading"><img src={safePublicUrl(p.photoUrl)||profileIcon.src} alt="" width="64" height="80" loading="lazy"/><div><h3><a href={`/people/${p.slug}`}>{p.name}</a></h3><p>{p.role}</p></div></div><p class="hint">{p.assignments.length?p.assignments.map(a=>`${a.name||'Assigned volunteer'} (${a.inherited?'town coverage':a.responsibility})`).join(' · '):'Unassigned — coverage needed'}</p>{p.excludedForMe&&<p class="hint">Excluded from your assigned coverage. You can still help with an update.</p>}<div class="actions"><button class="add-evidence" data-person={p.id} data-town={coverage.community.id}>Add update</button><a href={p.hasLocalRole?`/volunteer/local-government?personId=${p.id}`:'/admin/profiles'}>Profile and role tasks</a></div><p role="status"></p></article>)}</div>
+</section>
+<aside>
+<section class="panel" aria-labelledby="official-town-sources">
+  <h2 id="official-town-sources">Official Town Sources</h2>
+  {coverage.directory.bodies.map(b=><p><a href={safePublicUrl(b.sourceUrl)} target="_blank" rel="noopener noreferrer">{b.name}: agendas, minutes, and recordings</a></p>)}
+  <a href={`/communities/towns/${encodeURIComponent(coverage.community.name)}#local-government`}>Open community page</a>
+</section>
+<h2>Quick help</h2><p>Capture what the source establishes. A timestamp or screenshot is a useful start.</p><p><a href="/volunteer/issue-guide">What should I document?</a></p>{canReviewLocal&&<p><a href="/volunteer/assignments">Assign volunteers to this town</a></p>}</aside></div>}
+</>}
+{view==='work'&&<section id="my-work"><h2>My work</h2><p>Your updates, profile tasks, and meeting submissions in one list.</p>
+  {work.length?<div class="listing">{work.map(item=><a href={item.href}><strong>{item.title}</strong><span>{[item.type,item.context,item.status].filter(Boolean).join(' · ')}</span>{item.note&&<span>Reviewer feedback: {item.note}</span>}{item.help&&<span>Help reply: {item.help}</span>}</a>)}</div>:<p class="empty">No work to show yet.</p>}
+  <p><a href="/volunteer/evidence">All person updates</a> · <a href="/volunteer/local-government?tab=mine">All profile tasks</a> · <a href="/volunteer/meeting-decisions#my-submissions">All meeting submissions</a></p>
+</section>}
+{view==='review'&&<section><h2>Review inbox</h2>
+  {canModerate&&<p><a href="/admin/moderation">Review public community updates and other public submissions</a></p>}
+  {canReviewLocal&&<>
+    <p>Pending person updates, profile or role changes, and meeting decisions. Your own submissions stay in My work for another reviewer.</p>
+    {reviewItems.length?<div class="listing">{reviewItems.map(item=><a href={item.href}><strong>{item.title}</strong><span>{[item.type,item.context].filter(Boolean).join(' · ')}</span></a>)}</div>:<p class="empty">No submissions available for your review.</p>}
+    <p><a href="/volunteer/evidence?queue=1">All person updates and help requests</a> · <a href="/admin/local-changes">All profile changes</a> · <a href="/volunteer/meeting-reviews">All meeting submissions</a></p>
+  </>}
+</section>}
+</Layout>
+<script>
+import {evidenceAction} from '../lib/volunteerEvidenceClient.js';
+document.querySelectorAll<HTMLButtonElement>('.add-evidence').forEach(b=>{const requestKey=crypto.randomUUID();b.addEventListener('click',async()=>{const status=b.closest('article').querySelector('[role=status]');b.disabled=true;try{const row=await evidenceAction('create',{personId:Number(b.dataset.person),communityId:Number(b.dataset.town),requestKey});location.href='/volunteer/evidence/'+row.id;}catch(e){status.textContent=e.message;b.disabled=false;}});});
+</script>
+<style>
+  .dashboard-header{display:flex;justify-content:space-between;align-items:start;gap:24px;flex-wrap:wrap;border-bottom:3px solid #397868;padding-bottom:20px}
+  .dashboard-header h1{font-weight:850;letter-spacing:-.025em}
+  .dashboard-account{overflow-wrap:anywhere}
+  .workspace-tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:24px}
+  .workspace-tabs a{display:block;padding:8px 12px;border-radius:8px;font-weight:750}
+  .workspace-tabs a[aria-current="page"]{background:#24495d;color:white;text-decoration:none}
+  .workspace-actions,.dashboard-grid{display:grid;gap:20px}
+  .workspace-actions{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .workspace-actions .panel{margin:0}
+  .workspace-actions h2{margin-top:0}
+  .dashboard-grid{grid-template-columns:minmax(0,3fr) minmax(180px,1fr);gap:28px}
+  .people-grid{display:grid;gap:16px}
+  .person{margin:0!important;border-left:4px solid #397868!important}
+  .person-heading{display:flex;gap:14px;align-items:start}
+  .person-heading img{object-fit:cover;object-position:center top;border-radius:8px}
+  .person-heading h3{margin:0}
+  .person-heading p{margin:6px 0}
+  .person .actions{font-size:.9rem}
+  @media(max-width:700px){.workspace-actions,.dashboard-grid{grid-template-columns:1fr}}
+</style>

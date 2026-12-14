@@ -12,7 +12,7 @@ export async function POST({ request }) {
   if (!auth.ok) return auth.response;
   if (!canManageReviewers(auth.session)) return forbiddenAdminResponse();
 
-  let redirectTo = "/admin#reviewer-access";
+  let redirectTo = "/admin/reviewers#reviewer-access";
   try {
     const form = await request.formData();
     redirectTo = safeRedirectPath(form.get("redirectTo")) || redirectTo;

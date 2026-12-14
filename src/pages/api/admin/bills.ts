@@ -8,7 +8,7 @@ export async function POST({ request }) {
   if (!auth.ok) return auth.response;
   if (!canUseSourceDataTools(auth.session)) return forbiddenAdminResponse();
 
-  let redirectTo = "/admin#bill-admin";
+  let redirectTo = "/admin/data#bill-admin";
 
   try {
     const form = await request.formData();
