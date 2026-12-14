@@ -8,7 +8,7 @@ import { billDetailPath, getRollCallVotes, rollCallPath } from "../lib/billsApi"
 import { lookupLegislatorsByAddress } from "../lib/legislatorAddressLookup";
 import { normalizeWardNumber } from "../lib/legislativeSearch";
 import { profilePhotoUrl } from "../lib/photos";
-import { SENATE_MAIL_SOURCE, loadSenateMailingDirectory, officialPostcardMailing } from "../lib/postcardMailing";
+import { SENATE_MAIL_SOURCE, officialPostcardMailing } from "../lib/postcardMailing";
 import { POSTCARD_BILLS, POSTCARD_VOTE_YEAR, postcardLookupScope, postcardRollCallRows } from "../lib/postcardVotes";
 import { repName } from "../lib/repsApi";
 
@@ -34,7 +34,6 @@ if (submitted) {
 
 const { place, wardOptions, ward, needsWard, reps, districts } = postcardLookupScope(lookup);
 const hasMatch = Boolean(reps.length || districts.length);
-const senateDirectory = reps.some((rep) => rep.chamber === "Senate") ? loadSenateMailingDirectory() : null;
 const records = new Map();
 if (hasMatch) {
   const calls = POSTCARD_BILLS.flatMap((bill) => bill.calls.map((call) => ({ ...call, code: bill.code })))
@@ -54,7 +53,6 @@ if (hasMatch) {
     }));
   }
 }
-const senateOffices = await senateDirectory || new Map();
 
 function key(call) { return `${call.code}:${call.body}:${call.sequence}`; }
 function chamber(body) { return body === "S" ? "Senate" : "House"; }
@@ -126,7 +124,7 @@ function showDate(value) {
               {reps.map((rep) => {
                 const href = profileHref(rep.slug || rep.personid || rep.id);
                 const name = repName(rep);
-                const mailing = officialPostcardMailing(rep, name, senateOffices);
+                const mailing = officialPostcardMailing(rep, name);
                 return <li>
                   <div class="roster-person">
                     <img class="portrait" src={profilePhotoUrl(rep.photo) || profileIcon.src} data-postcard-portrait-fallback={profileIcon.src} alt="" width="44" height="52" loading="lazy" decoding="async" />

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { officialPostcardMailing, parseSenateMailingDirectory } from "../src/lib/postcardMailing.js";
+import { officialPostcardMailing, parseSenateMailingDirectory, verifiedSenateOffices } from "../src/lib/postcardMailing.js";
 
 const card = (number, name, address, email = "") => `<div class="card">
   <h5 class="card-header">District&nbsp;${number}&nbsp;-&nbsp;Senator&nbsp;${name}</h5>
@@ -34,4 +34,13 @@ test("House member mail uses the shared official address and ignores other addre
     "Representative Example Name", "State House – House Member Mail", "107 North Main Street", "Concord, NH 03301",
   ]);
   assert.equal(officialPostcardMailing({ chamber: "Former Legislator" }, "Example Name", directory), null);
+});
+
+test("the verified Senate snapshot covers all districts and serves known names without making a network call", () => {
+  assert.deepEqual([...verifiedSenateOffices.keys()], Array.from({length: 24}, (_, index) => index + 1));
+  assert.deepEqual(officialPostcardMailing({ chamber: "Senate", raw_district: 20 }, "Pat Long")?.lines.slice(1), [
+    "State House, Room 303A", "107 North Main Street", "Concord, NH 03301",
+  ]);
+  assert.equal(officialPostcardMailing({ chamber: "Senate", raw_district: 23 }, "William Gannon")?.lines[0], "Senator Bill Gannon");
+  assert.equal(officialPostcardMailing({ chamber: "Senate", raw_district: 20 }, "Different Person"), null);
 });
