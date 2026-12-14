@@ -2,30 +2,22 @@ import { filterLegislativeRecordsByWard, normalizeWardNumber, wardOptionsFor } f
 
 export const POSTCARD_VOTE_YEAR = 2026;
 
-// Pinned to specific floor motions. An earlier passage vote and a later vote
-// on a veto or Senate changes are not interchangeable.
+// One roll call per chamber on passage (including passage as amended) or
+// rejection of the measure itself. Excludes vetoes and amendment-only votes.
 export const POSTCARD_BILLS = [
   { code: "CACR25", title: "Constitutional protection for the right to marry", calls: [
-    { body: "H", sequence: 215, motion: "Reject the proposed amendment", note: "A Nay opposed rejecting the amendment; it was not a final vote to adopt it." },
+    { body: "H", sequence: 215, motion: "Inexpedient to Legislate", note: "The motion to reject the proposed amendment passed, 176–162. A Yea supported rejecting it; a Nay opposed rejecting it, but was not a vote to adopt it." },
   ] },
   { code: "HB1442", title: "Classification by sex in certain facilities and programs", calls: [
-    { body: "H", sequence: 316, motion: "Override the governor’s veto" },
+    { body: "H", sequence: 121, motion: "Pass the bill with an amendment" },
     { body: "S", sequence: 54, motion: "Pass the bill with an amendment" },
   ] },
   { code: "SB552", title: "Classification by sex in certain circumstances", calls: [
-    { body: "H", sequence: 327, motion: "Override the governor’s veto" },
-    { body: "S", sequence: 77, motion: "Override the governor’s veto" },
+    { body: "H", sequence: 266, motion: "Pass the bill" },
+    { body: "S", sequence: 40, motion: "Pass the bill" },
   ] },
-  { code: "HB1165", title: "Gender designation on state-issued identification", calls: [],
-    note: "The House Transportation Committee voted 11–5 to recommend rejecting the bill. The General Court lists no floor roll call.",
-    source: "https://gc.nh.gov/bill_status/billinfo.aspx?id=1653&inflect=2" },
-  { code: "HB1564", title: "Removing references to gender identity from state law", calls: [],
-    note: "The House rejected the bill by voice vote. Individual votes weren’t recorded in a floor roll call.",
-    source: "https://gc.nh.gov/bill_status/billinfo.aspx?id=1617&inflect=2" },
   { code: "HB1792", title: "Prohibiting certain instruction on discrimination", calls: [
-    { body: "H", sequence: 285, motion: "Agree to the Senate’s changes" },
-    { body: "H", sequence: 89, motion: "Pass the bill" },
-    { body: "S", sequence: 64, motion: "Adopt a floor amendment", note: "This roll call was on the amendment, not final passage." },
+    { body: "H", sequence: 89, motion: "Pass the bill", note: "The Senate recorded votes on an amendment, but not on passage of the bill itself." },
   ] },
 ];
 
@@ -88,6 +80,7 @@ export function postcardRollCallRows(data, call, districts, currentReps) {
     if (!name || (!rep && !sameDistrict)) continue;
     seen.add(key);
     rows.push({ name, employee: clean(vote.employeeno), profile: clean(rep?.slug || vote.slug || rep?.personid || vote.personid),
+      photo: clean(rep?.photo) || clean(vote.photo),
       district: clean(vote.district), current: Boolean(rep), label: clean(vote.vote_label) || "Unknown" });
   }
   return rows.sort((a, b) => a.name.localeCompare(b.name));

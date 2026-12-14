@@ -36,22 +36,31 @@ test("an unwarded town keeps local and floterial districts and allows a Civic Se
 
 test("votes match stable identities or the exact historical district, never names or House numbers alone", () => {
   const rows = postcardRollCallRows(record([
-    { employeeno: 5, chamber: "House", district: "Hillsborough 1", name: "Former Member", vote_label: "Nay" },
-    { employeeno: 8, chamber: "House", district: "Hillsborough 1", name: "Incumbent", vote_label: "Absent" },
+    { employeeno: 5, chamber: "House", district: "Hillsborough 1", name: "Former Member", vote_label: "Nay", photo: "/former.jpg" },
+    { employeeno: 8, chamber: "House", district: "Hillsborough 1", name: "Incumbent", vote_label: "Absent", photo: "/old.jpg" },
     { employeeno: 8, chamber: "House", district: "Hillsborough 1", name: "Incumbent", vote_label: "Absent" },
     { employeeno: 12, chamber: "House", district: "Cheshire 1", name: "New Member", vote_label: "Yea" },
     { employeeno: 14, chamber: "Senate", district: "Hillsborough 1", name: "Wrong Chamber", vote_label: "Yea" },
   ]), call, [house1], [
-    { employeeno: "8", chamber: "House", slug: "incumbent", name: "Incumbent" },
+    { employeeno: "8", chamber: "House", slug: "incumbent", name: "Incumbent", photo: "/current.jpg" },
     { employeeno: "20", chamber: "House", name: "New Member" },
   ]);
   assert.deepEqual(rows.map(({ name, label, current }) => [name, label, current]), [
     ["Former Member", "Nay", false], ["Incumbent", "Absent", true],
   ]);
+  assert.deepEqual(rows.map(({ photo }) => photo), ["/former.jpg", "/current.jpg"]);
 });
 
 test("a wrong or empty roll call is an unavailable record, not an absent vote", () => {
   assert.throws(() => postcardRollCallRows(record([{ employeeno: 1 }], { legislativebody: "S" }), call, [], []), /unavailable/);
   assert.throws(() => postcardRollCallRows(record([]), call, [], []), /unavailable/);
-  assert.deepEqual(POSTCARD_BILLS.filter((bill) => !bill.calls.length).map((bill) => bill.code), ["HB1165", "HB1564"]);
+});
+
+test("each event roll call is a verified passage or rejection motion, not a veto or amendment-only vote", () => {
+  assert.deepEqual(POSTCARD_BILLS.map(({ code, calls }) => [code, calls.map(({ body, sequence }) => `${body}:${sequence}`)]), [
+    ["CACR25", ["H:215"]],
+    ["HB1442", ["H:121", "S:54"]],
+    ["SB552", ["H:266", "S:40"]],
+    ["HB1792", ["H:89"]],
+  ]);
 });

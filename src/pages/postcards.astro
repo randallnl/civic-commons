@@ -3,9 +3,11 @@ export const prerender = false;
 
 import TopNav from "../components/TopNav.astro";
 import SiteFooter from "../components/SiteFooter.astro";
+import profileIcon from "../assets/profile icon.png";
 import { billDetailPath, getRollCallVotes, rollCallPath } from "../lib/billsApi";
 import { lookupLegislatorsByAddress } from "../lib/legislatorAddressLookup";
 import { normalizeWardNumber } from "../lib/legislativeSearch";
+import { profilePhotoUrl } from "../lib/photos";
 import { POSTCARD_BILLS, POSTCARD_VOTE_YEAR, postcardLookupScope, postcardRollCallRows } from "../lib/postcardVotes";
 import { repName } from "../lib/repsApi";
 
@@ -67,7 +69,7 @@ function showDate(value) {
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Postcards to Your Legislators | NH Deserves Better</title>
-    <meta name="description" content="Find your New Hampshire legislators, look up recorded votes on six 2026 bills, and write a thank-you postcard." />
+    <meta name="description" content={`Find your New Hampshire legislators, look up recorded votes on ${POSTCARD_BILLS.length} ${POSTCARD_VOTE_YEAR} bills, and write a thank-you postcard.`} />
     <link rel="canonical" href="https://nhdeservesbetter.com/postcards" />
     <link rel="icon" href="/nhdb-logo-circle.png" />
   </head>
@@ -78,7 +80,7 @@ function showDate(value) {
         <div>
           <p class="eyebrow">New Hampshire postcard-writing event</p>
           <h1>Postcards to your legislators</h1>
-          <p class="lede">Find out who represents you, look up their votes on six 2026 bills, and write a thank-you note for a vote that mattered to you.</p>
+          <p class="lede">Find out who represents you, look up recorded votes on {POSTCARD_BILLS.length} bills from {POSTCARD_VOTE_YEAR}, and write a thank-you note for a vote that mattered to you.</p>
         </div>
         <div class="postmark" aria-hidden="true"><span>From<br />a neighbor<br />in N.H.</span></div>
       </header>
@@ -97,6 +99,7 @@ function showDate(value) {
 
       <section id="postcard-results" aria-labelledby="results-heading">
         <h2 id="results-heading">2. Check the voting record</h2>
+        <p class="hint">These roll calls show motions to pass or reject the measures themselves, not votes on vetoes or on amendments alone.</p>
         {lookupError && <p class="notice" role="alert">{lookupError}</p>}
         {lookup?.search?.lookupWarning && <p class="notice">{lookup.search.lookupWarning}</p>}
         {lookup && wardOptions.length > 0 && (
@@ -120,8 +123,11 @@ function showDate(value) {
               {reps.map((rep) => {
                 const href = profileHref(rep.slug || rep.personid || rep.id);
                 return <li>
-                  {href ? <a href={href}>{repName(rep)}</a> : <strong>{repName(rep)}</strong>}
-                  <span>{rep.chamber}{rep.district ? ` · ${rep.district}` : ""}</span>
+                  <img class="portrait" src={profilePhotoUrl(rep.photo) || profileIcon.src} data-postcard-portrait-fallback={profileIcon.src} alt="" width="44" height="52" loading="lazy" decoding="async" />
+                  <div class="person-copy">
+                    {href ? <a href={href}>{repName(rep)}</a> : <strong>{repName(rep)}</strong>}
+                    <small>{rep.chamber}{rep.district ? ` · ${rep.district}` : ""}</small>
+                  </div>
                 </li>;
               })}
             </ul> : <p>The current roster did not return any names for this lookup.</p>}
@@ -138,7 +144,6 @@ function showDate(value) {
                 <h3>{bill.title}</h3>
                 <a class="bill-link" href={billDetailPath(bill.code, POSTCARD_VOTE_YEAR)}>Bill details <span aria-hidden="true">↗</span></a>
               </div>
-              {bill.note && <p class="bill-note">{bill.note} <a href={bill.source}>Official record</a></p>}
               {bill.calls.map((call) => {
                 const record = records.get(key({ ...call, code: bill.code }));
                 return <div class="motion">
@@ -150,10 +155,13 @@ function showDate(value) {
                   {record?.unavailable && <p class="hint">We couldn’t load this voting record. Try opening the full roll call above.</p>}
                   {record?.rows && (record.rows.length ? <ul class="votes" aria-label="Recorded votes">
                     {record.rows.map((row) => <li>
-                      <span>
-                        {row.profile ? <a href={profileHref(row.profile)}>{row.name}</a> : <strong>{row.name}</strong>}
-                        <small>{[row.district, row.current && "Current legislator in your results"].filter(Boolean).join(" · ")}</small>
-                      </span>
+                      <div class="vote-person">
+                        <img class="portrait" src={profilePhotoUrl(row.photo) || profileIcon.src} data-postcard-portrait-fallback={profileIcon.src} alt="" width="32" height="38" loading="lazy" decoding="async" />
+                        <div class="person-copy">
+                          {row.profile ? <a href={profileHref(row.profile)}>{row.name}</a> : <strong>{row.name}</strong>}
+                          <small>{[row.district, row.current && "Current legislator in your results"].filter(Boolean).join(" · ")}</small>
+                        </div>
+                      </div>
                       <strong class="vote-label">{row.label}</strong>
                     </li>)}
                   </ul> : <p class="hint">No individual votes in this roll call matched your results.</p>)}
@@ -181,6 +189,14 @@ function showDate(value) {
 </html>
 
 <script>
+  for (const portrait of document.querySelectorAll<HTMLImageElement>("[data-postcard-portrait-fallback]")) {
+    const useFallback = () => {
+      const fallback = portrait.dataset.postcardPortraitFallback;
+      if (fallback && portrait.getAttribute("src") !== fallback) portrait.src = fallback;
+    };
+    portrait.addEventListener("error", useFallback, { once: true });
+    if (portrait.complete && !portrait.naturalWidth) useFallback();
+  }
   for (const form of document.querySelectorAll<HTMLFormElement>("[data-postcard-form]")) {
     form.addEventListener("submit", () => {
       const button = form.querySelector<HTMLButtonElement>("button[type=submit]");
@@ -216,13 +232,16 @@ function showDate(value) {
   .form-row :is(input, select) { flex: 1 1 14rem; min-width: 0; background: #fff; color: var(--ink); padding: .68rem .85rem; border: 1px solid #798699; border-radius: .3rem; font: inherit; }
   .form-row button { background: var(--ink); color: #fff; border: 1px solid var(--ink); border-radius: .3rem; font: inherit; font-weight: 750; padding: .6rem .9rem; cursor: pointer; }
   .form-row button:disabled { opacity: .8; cursor: wait; }
-  .hint, .bill-note { color: var(--muted); font-size: .94rem; margin: .55rem 0 0; }
+  .hint { color: var(--muted); font-size: .94rem; margin: .55rem 0 0; }
   .notice { background: #fff2d9; border-radius: .3rem; padding: .75rem 1rem; }
   #postcard-results { scroll-margin-top: 5rem; }
   .ward-form, .roster { margin-bottom: .85rem; }
   .roster h3, .bill h3, .motion h4 { margin: 0; }
   .roster ul { list-style: none; display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,13rem),1fr)); padding: 0; gap: .55rem 1rem; }
-  .roster li span, .votes small { display: block; color: var(--muted); font-size: .85rem; }
+  .roster li, .vote-person { display: flex; align-items: center; gap: .6rem; min-width: 0; }
+  .portrait { display: block; flex: none; object-fit: cover; object-position: center 25%; border: 1px solid var(--line); border-radius: .3rem; background: #eef2f8; }
+  .person-copy { min-width: 0; overflow-wrap: anywhere; }
+  .person-copy small { display: block; color: var(--muted); font-size: .85rem; }
   .roster li a, .votes a { font-weight: 700; }
   .bill-list { display: grid; gap: .75rem; margin-top: .75rem; }
   .bill { background: #fff; border: 1px solid var(--line); border-radius: .5rem; padding: 1rem; }
@@ -233,7 +252,7 @@ function showDate(value) {
   .motion { margin-top: .75rem; padding-top: .65rem; border-top: 1px solid #e6e9ef; }
   .motion h4 { font-size: 1rem; }
   .votes { list-style: none; padding: 0; margin: .45rem 0 0; }
-  .votes li { display: flex; gap: .65rem; align-items: baseline; justify-content: space-between; border-bottom: 1px solid #e6e9ef; padding: .44rem 0; }
+  .votes li { display: flex; gap: .65rem; align-items: center; justify-content: space-between; border-bottom: 1px solid #e6e9ef; padding: .44rem 0; }
   .votes li:last-child { border-bottom: 0; }
   .votes small:empty { display: none; }
   .vote-label { font-size: .88rem; text-align: right; background: #eef2f8; border-radius: .2rem; padding: .13rem .45rem; }
