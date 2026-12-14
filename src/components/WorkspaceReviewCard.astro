@@ -1,0 +1,42 @@
+---
+import {localDateLabel,safePublicUrl} from '../lib/localDirectory.js';
+import EvidenceFreeStateThemes from './EvidenceFreeStateThemes.astro';
+const {item}=Astro.props;
+const source=safePublicUrl(item.source);
+const photo=safePublicUrl(item.photo)||(/^\/(?!\/)[^\\]+$/.test(item.photo||'')?item.photo:'');
+const submitted=item.date?localDateLabel(item.date.slice(0,10)):'';
+---
+<article class="panel review-card">
+  <div>
+    <p class="eyebrow">{item.type}</p>
+    <h3><a href={item.href}>{item.title}</a></h3>
+    <p class="hint">{[item.context,item.contributor&&`From ${item.contributor}`,submitted&&`${item.dateLabel||'Submitted'} ${submitted}`,item.eventDate&&`Event ${localDateLabel(item.eventDate)}`,item.photoCount>0&&`${item.photoCount} ${item.photoCount===1?'photo':'photos'}`].filter(Boolean).join(' · ')}</p>
+    {item.excerpt&&<p class="note">{item.excerpt}</p>}
+    <EvidenceFreeStateThemes themes={item.themes}/>
+    <div class="actions">
+      <a href={item.href}>Open review</a>
+      {item.editHref&&<a href={item.editHref}>Edit update</a>}
+      {item.previewHref&&<a href={item.previewHref} target="_blank" rel="noopener">Full preview</a>}
+      {source&&<a href={source} target="_blank" rel="noopener noreferrer">Open source</a>}
+    </div>
+  </div>
+  {photo&&<a class="review-photo" href={photo} target="_blank" rel="noopener noreferrer" aria-label={`Open submitted photo for ${item.title}`}><img src={photo} alt="Submitted photo" loading="lazy" width="168" height="112"/></a>}
+</article>
+<script>
+for(const img of document.querySelectorAll<HTMLImageElement>('.review-photo img')){
+  const hide=()=>{img.closest<HTMLElement>('.review-photo').hidden=true;};
+  img.addEventListener('error',hide);
+  if(img.complete&&!img.naturalWidth)hide();
+}
+</script>
+<style>
+  .review-card{display:flex;align-items:flex-start;gap:18px}
+  .review-card>div{flex:1;min-width:0}
+  .review-card :is(h3,.eyebrow){margin:0}
+  .review-card h3{font-size:1.3rem}
+  .review-card .hint{margin:6px 0}
+  .review-card .actions{margin-top:12px}
+  .review-photo{flex:none}
+  .review-photo img{display:block;max-width:100%;object-fit:cover;border-radius:8px}
+  @media(max-width:600px){.review-card{flex-direction:column-reverse}}
+</style>

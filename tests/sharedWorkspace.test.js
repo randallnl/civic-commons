@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { newestWorkspaceEntries, workspaceHref, workspaceReviewEntries, workspaceView } from "../src/lib/sharedWorkspace.js";
+import { newestWorkspaceEntries, publicWorkspaceReviewEntry, workspaceHref, workspaceReviewEntries, workspaceView } from "../src/lib/sharedWorkspace.js";
 
 test("workspace views are shared without granting access to hidden sections", () => {
   const contributor = { canContribute: true, canReview: false };
@@ -48,6 +48,14 @@ test("review inbox merges pending work without own submissions or duplicates", (
     ["Person B", "/admin/local-changes/5"],
     ["Person A", "/volunteer/evidence/1"],
   ]);
+  assert.equal(rows[2].editHref,"/volunteer/evidence/1?edit=1#edit-update");
+});
+
+test("public queue cards show bounded excerpts and link to the existing editor without copying email", () => {
+  const row = publicWorkspaceReviewEntry({id:28,entityName:"Town update",comment:"x".repeat(700),email:"private@example.test"});
+  assert.equal(row.excerpt.length,501);
+  assert.equal(row.editHref,"/admin/moderation#community-update-28-edit");
+  assert.equal(row.email,undefined);
 });
 
 test("shared lists are bounded and leave their inputs unchanged", () => {

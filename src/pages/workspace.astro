@@ -2,12 +2,14 @@
 export const prerender=false;
 import {env} from 'cloudflare:workers';
 import Layout from '../components/MeetingDecisionLayout.astro';
+import WorkspaceReviewCard from '../components/WorkspaceReviewCard.astro';
 import {canEditOrganizations,canModerateContent,canReviewProfiles,canUploadAssets,canUseSourceDataTools,currentAdminSession} from '../lib/adminAuth';
 import {volunteerTowns,townCoverage,listEvidence,evidenceStateLabel} from '../lib/volunteerEvidence.js';
 import {canSubmitLocalChanges,canReviewLocalChanges,changeStatusLabels,listLocalChanges} from '../lib/localChangeReview.js';
 import {listDecisionSubmissions} from '../lib/meetingDecisions.js';
 import {listMyWorkspaceTasks,taskLabels,taskStates} from '../lib/volunteerWorkspace.js';
-import {newestWorkspaceEntries,workspaceHref,workspaceReviewEntries,workspaceView} from '../lib/sharedWorkspace.js';
+import {newestWorkspaceEntries,publicWorkspaceReviewEntry,workspaceHref,workspaceReviewEntries,workspaceView} from '../lib/sharedWorkspace.js';
+import {getPendingCommunityUpdates} from '../lib/communityUpdates.js';
 import {safePublicUrl} from '../lib/localDirectory.js';
 import {reviewerRoleLabel} from '../lib/volunteerReviewers.js';
 import profileIcon from '../assets/profile icon.png';
@@ -21,7 +23,7 @@ const canReview=canReviewLocal||canModerate;
 const canUseData=canEditOrganizations(session)||canUploadAssets(session)||canUseSourceDataTools(session);
 const view=workspaceView(params.get('view'),{canContribute,canReview});
 const db=env.d1_db;
-let towns=[],coverage=null,work=[],reviewItems=[],error='';
+let towns=[],coverage=null,work=[],reviewItems=[],publicReviewItems=[],error='';
 
 async function readOr(run, fallback) {
   try {return await run();} catch(cause){
@@ -52,13 +54,15 @@ if(view==='work'){
     ...meetings.rows.map(m=>({href:`/volunteer/meeting-submissions/${m.id}`,title:m.title||'Meeting decision',type:'Meeting decision',context:m.body_name,status:changeStatusLabels[m.status],date:m.created_at})),
   ]);
 }
-if(view==='review'&&canReviewLocal){
-  const [updates,profiles,meetings]=await Promise.all([
-    readOr(()=>listEvidence(db,session,{queue:true,excludeOwn:true}),[]),
-    readOr(()=>listLocalChanges(db,session,{queue:true,status:'pending'}),{rows:[]}),
-    readOr(()=>listDecisionSubmissions(db,session,{queue:true,status:'pending'}),{rows:[]}),
+if(view==='review'){
+  const [updates,profiles,meetings,publicUpdates]=await Promise.all([
+    canReviewLocal?readOr(()=>listEvidence(db,session,{queue:true,excludeOwn:true}),[]):[],
+    canReviewLocal?readOr(()=>listLocalChanges(db,session,{queue:true,status:'pending'}),{rows:[]}):{rows:[]},
+    canReviewLocal?readOr(()=>listDecisionSubmissions(db,session,{queue:true,status:'pending'}),{rows:[]}):{rows:[]},
+    canModerate?readOr(()=>getPendingCommunityUpdates({limit:12}),[]):[],
   ]);
   reviewItems=workspaceReviewEntries({updates,profiles:profiles.rows,meetings:meetings.rows},session.email);
+  publicReviewItems=publicUpdates.map(publicWorkspaceReviewEntry);
 }
 const showAll=params.get('coverage')==='all'||(canReviewLocal&&!params.has('coverage'));
 const people=coverage?.people.filter(p=>showAll||p.mine)||[];
@@ -105,11 +109,17 @@ const tabs=[['overview','Overview'],...(canContribute?[['town','Town coverage'],
   <p><a href="/volunteer/evidence">All person updates</a> · <a href="/volunteer/local-government?tab=mine">All profile tasks</a> · <a href="/volunteer/meeting-decisions#my-submissions">All meeting submissions</a></p>
 </section>}
 {view==='review'&&<section><h2>Review inbox</h2>
-  {canModerate&&<p><a href="/admin/moderation">Review public community updates and other public submissions</a></p>}
+  {canModerate&&canReviewLocal&&<nav class="actions" aria-label="Review queues"><a href="#volunteer-review">Volunteer submissions</a><a href="#public-review">Public community updates</a></nav>}
   {canReviewLocal&&<>
+    <h3 id="volunteer-review">Volunteer submissions</h3>
     <p>Pending person updates, profile or role changes, and meeting decisions. Your own submissions stay in My work for another reviewer.</p>
-    {reviewItems.length?<div class="listing">{reviewItems.map(item=><a href={item.href}><strong>{item.title}</strong><span>{[item.type,item.context].filter(Boolean).join(' · ')}</span></a>)}</div>:<p class="empty">No submissions available for your review.</p>}
+    {reviewItems.length?<div>{reviewItems.map(item=><WorkspaceReviewCard item={item}/>)}</div>:<p class="empty">No volunteer submissions available for your review.</p>}
     <p><a href="/volunteer/evidence?queue=1">All person updates and help requests</a> · <a href="/admin/local-changes">All profile changes</a> · <a href="/volunteer/meeting-reviews">All meeting submissions</a></p>
+  </>}
+  {canModerate&&<>
+    <h3 id="public-review">Public community updates</h3>
+    {publicReviewItems.length?<div>{publicReviewItems.map(item=><WorkspaceReviewCard item={item}/>)}</div>:<p class="empty">No pending public community updates to show.</p>}
+    <p><a href="/admin/moderation#community-updates">Open the full moderation queue</a> for additional updates and other public submissions.</p>
   </>}
 </section>}
 </Layout>

@@ -1001,7 +1001,7 @@ function profileTrafficDate(value = "") {
             {pendingCommunityUpdates.length ? (
               <div class="moderation-list">
                 {pendingCommunityUpdates.map((update, index) => (
-                  <article>
+                  <article id={`community-update-${update.id}`}>
                     <div class="moderation-topline">
                       <strong>{cleanText(update.entityName || update.entityKey)}</strong>
                       <span>{cleanText(update.entityType)}</span>
@@ -1048,6 +1048,7 @@ function profileTrafficDate(value = "") {
                     </div>
                     <form
                       class="moderation-edit-form"
+                      id={`community-update-${update.id}-edit`}
                       action="/api/admin/community-updates"
                       method="post"
                       enctype="multipart/form-data"
@@ -1060,7 +1061,7 @@ function profileTrafficDate(value = "") {
                       @htmx:after-request="busy = false; if ($event.detail.successful && ['approve', 'reject', 'delete'].includes(lastAction)) $el.closest('article')?.remove()"
                     >
                       <input type="hidden" name="id" value={update.id} />
-                      <input type="hidden" name="redirectTo" value="/admin" />
+                      <input type="hidden" name="redirectTo" value="/admin/moderation#community-updates" />
                       {(update.mentions || []).map((mention) => mention.personId && (
                         <input type="hidden" name="taggedPersonIds" value={mention.personId} />
                       ))}

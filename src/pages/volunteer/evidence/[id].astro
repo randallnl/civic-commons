@@ -9,7 +9,7 @@ import EvidenceDuplicateReview from '../../../components/EvidenceDuplicateReview
 import CommunityUpdateFields from '../../../components/CommunityUpdateFields.astro';
 import {currentAdminSession} from '../../../lib/adminAuth';
 import {canReviewLocalChanges} from '../../../lib/localChangeReview.js';
-import {getEvidence,evidenceReviewContext,correctionFields,evidenceStateLabel,evidenceRoleOptions,evidenceHistory,canWorkInTown,evidenceFreeStateThemes,budgetPolicyTags,evidencePhotoLimit} from '../../../lib/volunteerEvidence.js';
+import {getEvidence,evidenceReviewContext,correctionFields,evidenceStateLabel,evidenceRoleOptions,evidenceHistory,canWorkInTown,canEditPendingEvidence,evidenceFreeStateThemes,budgetPolicyTags,evidencePhotoLimit} from '../../../lib/volunteerEvidence.js';
 import {safePublicUrl} from '../../../lib/localDirectory.js';
 import {profilePhotoUrl} from '../../../lib/photos.js';
 import profileIcon from '../../../assets/profile icon.png';
@@ -24,10 +24,11 @@ const photo=profilePhotoUrl(safePublicUrl(row.photo_url))||profileIcon.src;
 const photoFiles=files.filter(file=>file.content_type.startsWith('image/')&&!d.attachments?.includes(file.id));
 const legacyTags=Object.entries(evidenceFreeStateThemes).filter(([key])=>d.freeStateThemes?.includes(key)&&!Object.hasOwn(budgetPolicyTags,key));
 const reviewCorrectionOptions=Object.entries(correctionFields).filter(([key])=>['source','account','freeStateThemes','photos','mentions'].includes(key));
+const reviewerEditable=canEditPendingEvidence(session,row);
 ---
 <Layout title={`Update: ${row.display_name}`} privatePage><VolunteerNav session={session}/>
 <header>
-  {reviewer&&<p><a href="/volunteer/evidence?queue=1">← Back to review queue</a></p>}
+  {reviewer&&<p><a href="/workspace?view=review">← Back to review inbox</a></p>}
   <div class="evidence-person">
     <img id="evidence-portrait" src={photo} data-fallback={profileIcon.src} alt="" width="64" height="80" />
     <div>
@@ -37,7 +38,7 @@ const reviewCorrectionOptions=Object.entries(correctionFields).filter(([key])=>[
     </div>
   </div>
 </header>
-<p id="evidence-status" role="status" aria-live="polite"></p>
+<p id="evidence-status" role="status" aria-live="polite">{reviewerEditable&&Astro.url.searchParams.get('saved')==='1'?'Edits saved. This update is still pending review.':''}</p>
 {row.sourceOrigin&&<details class="panel source-origin"><summary>Original source-feed reference</summary><p class="hint">Saved when this update was started. The feed may change later. This collected reference is private and has not been verified by publication of this update.</p><p><strong>{row.sourceOrigin.sourceName}</strong> · {row.sourceOrigin.title}</p>{row.sourceOrigin.excerpt&&<p class="note">{row.sourceOrigin.excerpt}</p>}<p><a href={row.sourceOrigin.url} target="_blank" rel="noopener noreferrer">Open captured source link</a> · <a href={`/volunteer/source-feed/${row.source_item_id}`}>View source and your related updates</a></p></details>}
 {row.duplicate_of&&<p class="notice">This update is linked as a duplicate of submission #{row.duplicate_of}. Its sources and history are retained. Request help below if the link needs correction.</p>}
 {row.review_note&&<aside class="notice"><strong>Reviewer feedback</strong>{row.reviewFields.length>0&&<ul>{row.reviewFields.map(field=><li>{correctionFields[field]}</li>)}</ul>}<p class="note">{row.review_note}</p></aside>}
@@ -62,6 +63,19 @@ const reviewCorrectionOptions=Object.entries(correctionFields).filter(([key])=>[
   <div class="actions"><button type="submit">Submit for Review</button><button type="button" class="secondary" id="preview-evidence">Preview update</button><button type="button" class="secondary" id="save-draft">Save draft</button></div>
 </form>:reviewer&&!own?<EvidenceSourceComparison row={row} files={files}/>:<section class="panel"><h2>Submitted update</h2><EvidenceRecord entry={d} personName={row.display_name} communityName={row.community_name}/>{d.reviewerNote&&<p class="note"><strong>Private reviewer note:</strong> {d.reviewerNote}</p>}{own&&!allowed&&<p class="notice">Your town assignment is inactive. Your saved work remains available; contact your coordinator to resume contributions.</p>}</section>}
 <section id="entry-preview" class="panel" hidden><h2>Check your update</h2><p>This preview is private. A reviewer checks the sources before publication.</p><iframe id="preview-frame" title="Public update preview"></iframe><div class="actions"><button type="button" id="submit-evidence">Submit for review</button><button type="button" class="secondary" id="keep-editing">Keep editing</button></div></section>
+{reviewerEditable&&<details id="edit-update" class="panel" open={Astro.url.searchParams.get('edit')==='1'}>
+  <summary>Edit pending update</summary>
+  <p class="hint">Saving records your changes in the revision history. It does not approve or publish the update.</p>
+  <form id="review-edit-form">
+    <label>Title<input name="title" value={d.title} maxlength="300" required={d.format!=='community'}/></label>
+    <label>Update text<textarea name="summary" rows="6" maxlength="5000" required={d.format!=='community'}>{d.summary}</textarea></label>
+    <label>Public contributor name<input name="displayName" value={d.displayName} maxlength="160"/></label>
+    <label>Source link<input name="sourceUrl" type="url" value={d.sourceUrl} maxlength="2048"/></label>
+    {photoFiles.length>0&&<fieldset class="update-themes"><legend>Photos to include</legend>{photoFiles.map(f=><label class="attachment"><input type="checkbox" name="photos" value={f.id} checked={d.photos?.includes(f.id)}/><span><a href={`/api/evidence-files/${f.id}?inline=1`} target="_blank" rel="noopener">{f.filename}</a></span></label>)}</fieldset>}
+    <fieldset class="update-themes"><legend>Policy tags</legend><div class="theme-options">{[...Object.entries(budgetPolicyTags),...legacyTags].map(([value,label])=><label class="attachment"><input type="checkbox" name="freeStateThemes" value={value} checked={d.freeStateThemes?.includes(value)}/><span>{label}</span></label>)}</div></fieldset>
+    <button type="submit">Save edits</button>
+  </form>
+</details>}
 {reviewContext&&<EvidenceDuplicateReview row={row} context={reviewContext} canDecide={!own&&(row.status==='pending'||Boolean(row.duplicate_of))}/>}
 {reviewer&&!own&&row.status==='pending'&&<form id="review-form" class="panel"><h2>Review this update</h2><p>Check the original source, attribution, office and date, surrounding context, and whether impacts are supported. A proposal is not an adopted decision. Check any reported threat in its full context. These topics do not establish affiliation.</p><label>Decision<select name="decision"><option value="needs_changes">Request changes</option><option value="published">Approve and publish</option><option value="rejected">Do not accept</option></select></label><fieldset id="correction-fields"><legend>What needs correction?</legend><p class="hint">Choose the areas to revisit, then explain the specific change below.</p>{reviewCorrectionOptions.map(([value,label])=><label class="correction-field"><input type="checkbox" name="fields" value={value}/>{label}</label>)}</fieldset><label><span id="review-note-label">Explain the correction and how to resolve it</span><textarea name="note" rows="3" maxlength="2000" minlength="5" required placeholder="Example: Add the preceding exchange at 00:40:00 and clarify that this was a proposal, not an adopted decision."></textarea></label><button>Save review</button></form>}
 <details class="panel" id="help" open={Boolean(row.help_question)}><summary>Request help</summary>{row.help_question&&<p class="note"><strong>Question:</strong> {row.help_question}</p>}{row.help_answer&&<p class="note"><strong>Reply:</strong> {row.help_answer}</p>}{(own||reviewer)&&<form id="help-form" data-answer={!own?'true':'false'}><label>{own?'What do you need help with?':'Reply to the volunteer'}<textarea name="text" rows="3" required minlength="5" maxlength="2000"></textarea></label><button>{own?'Request help':'Save reply'}</button></form>}</details>
@@ -72,6 +86,7 @@ const reviewCorrectionOptions=Object.entries(correctionFields).filter(([key])=>[
 import {evidenceAction} from '../../../lib/volunteerEvidenceClient.js';
 const config=JSON.parse(document.getElementById('evidence-config').textContent),status=document.getElementById('evidence-status'),form=document.getElementById('evidence-form') as HTMLFormElement,preview=document.getElementById('entry-preview');let version=config.version,busy=false,dirty=false;
 const photoInput=form?.elements.namedItem('photos') as HTMLInputElement;
+const editForm=document.getElementById('review-edit-form') as HTMLFormElement;
 function fields(){
  const d=new FormData(form), separate=new Set(['freeStateThemes','taggedPersonIds','photos','selectedPhotos','_mentionQuery']);
  return {...Object.fromEntries([...d].filter(([key])=>!separate.has(key))),freeStateThemes:d.getAll('freeStateThemes'),taggedPersonIds:d.getAll('taggedPersonIds').map(Number),photos:d.getAll('selectedPhotos')};
@@ -106,6 +121,14 @@ async function save(){
  return row;
 }
 for(const event of ['input','change'])form?.addEventListener(event,()=>{dirty=true;preview.hidden=true;});
+editForm?.addEventListener('input',()=>{dirty=true;});
+editForm?.addEventListener('submit',e=>{e.preventDefault();run(async()=>{
+ const data=new FormData(editForm);
+ const changes=Object.fromEntries(['title','summary','displayName','sourceUrl'].map(key=>[key,data.get(key)]));
+ await evidenceAction('editPending',{id:config.id,version,changes:{...changes,photos:data.getAll('photos'),freeStateThemes:data.getAll('freeStateThemes')}});
+ dirty=false;
+ location.replace(`${location.pathname}?edit=1&saved=1#evidence-status`);
+});});
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue='';}});
 form?.addEventListener('invalid',e=>{const details=(e.target as HTMLElement).closest('details');if(details)details.open=true;},true);
 document.getElementById('save-draft')?.addEventListener('click',()=>run(async()=>{await save();status.textContent=config.published?'Draft saved. The published version is unchanged.':'Draft saved. Nothing has been published.';}));
@@ -113,7 +136,7 @@ form?.addEventListener('submit',e=>{e.preventDefault();run(async()=>{await save(
 document.getElementById('preview-evidence')?.addEventListener('click',()=>{if(!form.reportValidity())return;run(async()=>{const row=await save(),frame=document.getElementById('preview-frame') as HTMLIFrameElement;frame.src=`/volunteer/evidence/${config.id}/preview?version=${row.version}`;preview.hidden=false;status.textContent='Preview ready. Check the update and submit when ready.';preview.scrollIntoView({block:'start',behavior:'smooth'});});});
 document.getElementById('keep-editing')?.addEventListener('click',()=>{preview.hidden=true;form.scrollIntoView({block:'start'});});
 document.getElementById('submit-evidence')?.addEventListener('click',()=>run(async()=>{await evidenceAction('submit',{id:config.id,version});location.reload();}));
-for(const [id,action] of [['review-form','review'],['help-form','help']]){const f=document.getElementById(id) as HTMLFormElement;f?.addEventListener('submit',e=>{e.preventDefault();run(async()=>{if(dirty)throw new Error('Save your draft before requesting help.');await evidenceAction(action,{id:config.id,version,...Object.fromEntries(new FormData(f)),...(action==='help'?{answer:f.dataset.answer==='true'}:{fields:new FormData(f).getAll('fields')})});location.reload();});});}
+for(const [id,action] of [['review-form','review'],['help-form','help']]){const f=document.getElementById(id) as HTMLFormElement;f?.addEventListener('submit',e=>{e.preventDefault();run(async()=>{if(dirty)throw new Error('Save your edits before continuing.');await evidenceAction(action,{id:config.id,version,...Object.fromEntries(new FormData(f)),...(action==='help'?{answer:f.dataset.answer==='true'}:{fields:new FormData(f).getAll('fields')})});location.reload();});});}
 const reviewForm=document.getElementById('review-form') as HTMLFormElement;
 if(reviewForm){const decision=reviewForm.elements.namedItem('decision') as HTMLSelectElement,note=reviewForm.elements.namedItem('note') as HTMLTextAreaElement,fields=document.getElementById('correction-fields') as HTMLFieldSetElement;const update=()=>{fields.hidden=decision.value!=='needs_changes';fields.disabled=fields.hidden;note.required=decision.value!=='published';note.minLength=note.required?5:0;document.getElementById('review-note-label').textContent=decision.value==='published'?'Reviewer note (optional)':decision.value==='needs_changes'?'Explain the correction and how to resolve it':'Explain why this cannot be accepted';};decision.addEventListener('change',update);update();}
 const duplicateForm=document.getElementById('duplicate-form') as HTMLFormElement;

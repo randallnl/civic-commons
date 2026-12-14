@@ -78,7 +78,7 @@ export async function listLocalChanges(db,session,{queue=false,status='',before=
  const where=[queue?'1=1':'s.submitted_by=?'];const values=queue?[]:[email];
  if(status){if(!Object.hasOwn(changeStatusLabels,status))throw new LocalGovernmentError('Choose a valid submission status.');where.push('s.status=?');values.push(status);}
  if(before){parse(id,before);where.push('s.id<?');values.push(before);}
- const result=await db.prepare(`SELECT s.id,s.person_id,s.kind,s.status,s.created_at,s.submitted_by,p.display_name,p.slug,r.review_note,
+ const result=await db.prepare(`SELECT s.id,s.person_id,s.kind,s.status,s.created_at,s.submitted_by,p.display_name,p.slug,r.review_note,substr(s.submitter_note,1,501) AS excerpt,
   (SELECT id FROM local_change_submissions child WHERE child.parent_id=s.id) AS revision_id
   FROM local_change_submissions s JOIN d1_people p ON p.id=s.person_id LEFT JOIN local_change_reviews r ON r.submission_id=s.id
   WHERE ${where.join(' AND ')} ORDER BY s.id DESC LIMIT 51`).bind(...values).all();

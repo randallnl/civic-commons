@@ -8,6 +8,7 @@ import {createEvidenceHandlers} from '../src/lib/volunteerEvidenceHttp.js';
 import {localRoleMergeStatements} from '../src/lib/localGovernment.js';
 import {listVolunteerActivity} from '../src/lib/adminVolunteerActivity.js';
 import {budgetPolicyTags} from '../src/lib/volunteerEvidence.js';
+import {editPendingEvidence} from '../src/lib/volunteerEvidence.js';
 const author={email:'volunteer@example.test',role:'volunteer'},other={email:'other@example.test',role:'volunteer'},admin={email:'reviewer@example.test',role:'super_admin'};
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 function fixture(t,{applyTownDefaults=true,applyReviewWorkspace=true}={}){const sql=new DatabaseSync(':memory:');t.after(()=>sql.close());sql.exec('PRAGMA foreign_keys=ON');sql.exec(read('migrations/0003_unified_people.sql').split('-- Current legislators become people first')[0]);sql.exec('ALTER TABLE d1_people ADD COLUMN name_aliases TEXT');for(const f of ['0045_add_person_profile_bio','0048_local_government_roles','0049_local_directory_metadata','0051_local_change_review','0052_local_meeting_decisions','0053_volunteer_workspace'])sql.exec(read(`migrations/${f}.sql`));sql.exec("CREATE TABLE volunteer_reviewers(email TEXT PRIMARY KEY,name TEXT,status TEXT,role TEXT)");sql.exec(read('migrations/0054_volunteer_town_evidence.sql'));sql.exec(read('migrations/0055_source_watch.sql'));sql.exec(read('migrations/0056_source_evidence_handoff.sql'));if(applyTownDefaults)sql.exec(read('migrations/0057_town_assignment_defaults.sql'));if(applyReviewWorkspace)sql.exec(read('migrations/0058_evidence_review_workspace.sql'));
@@ -32,6 +33,31 @@ test('shared inbox evidence stays reviewer-only and omits own pending submission
  assert.deepEqual((await listEvidence(db,admin,{queue:true,excludeOwn:true})).map(row=>row.id),[otherPending.id]);
  assert.deepEqual((await listEvidence(db,admin)).map(row=>row.id),[ownPending.id]);
  await assert.rejects(listEvidence(db,author,{queue:true,excludeOwn:true}),{status:403});
+});
+
+test('a reviewer can edit pending content without publishing or changing authorship',async t=>{
+ const {db}=fixture(t);
+ let row=await draft(db);
+ row=await saveEvidence(db,author,{id:row.id,version:row.version,draft:{format:'community',summary:'Original account',sourceUrl:'https://example.test/original',email:'private@example.test',taggedPersonIds:[2],freeStateThemes:['education']}});
+ const pending=await submitEvidence(db,author,{id:row.id,version:row.version});
+ const edit={id:row.id,version:pending.version,changes:{summary:'Corrected account'}};
+ await assert.rejects(editPendingEvidence(db,author,edit),{status:403});
+ await assert.rejects(editPendingEvidence(db,{...author,role:'super_admin'},edit),{status:403});
+ await assert.rejects(editPendingEvidence(db,admin,{...edit,changes:{email:'replace@example.test'}}),{status:400});
+ await assert.rejects(editPendingEvidence(db,admin,{...edit,changes:{photos:[crypto.randomUUID()]}}),{status:400});
+ const saved=await editPendingEvidence(db,admin,edit);
+ assert.equal(saved.status,'pending');
+ assert.equal(saved.owner,author.email);
+ assert.equal(saved.draft.summary,'Corrected account');
+ assert.equal(saved.draft.sourceUrl,pending.draft.sourceUrl);
+ assert.equal(saved.draft.email,pending.draft.email);
+ assert.deepEqual(saved.draft.mentions,pending.draft.mentions);
+ assert.deepEqual(saved.draft.freeStateThemes,pending.draft.freeStateThemes);
+ assert.equal((await publishedEvidence(db,{personId:1})).length,0);
+ assert.equal((await evidenceHistory(db,admin,row.id))[0].changed_by,admin.email);
+ await assert.rejects(reviewEvidence(db,admin,{id:row.id,version:pending.version,decision:'published'}),{status:409});
+ await reviewEvidence(db,admin,{id:row.id,version:saved.version,decision:'published'});
+ await assert.rejects(editPendingEvidence(db,admin,edit),{status:409});
 });
 
 test('community-style drafts can submit a thought with policy tags and canonical mentions, without publishing email',async t=>{
