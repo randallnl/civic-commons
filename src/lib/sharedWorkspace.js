@@ -33,16 +33,7 @@ export function publicWorkspaceReviewEntry(update) {
 
 export function workspaceReviewEntries({ updates = [], profiles = [], meetings = [] }, email) {
   return newestWorkspaceEntries([
-    ...updates.filter(row => row.status === "pending" && !row.duplicate_of && notOwn(row.owner, email)).map(row => ({
-      href: `/volunteer/evidence/${row.id}`, title: row.display_name || row.title, type: "Volunteer person update",
-      context: [row.community_name,row.role_label].filter(Boolean).join(" · "),
-      contributor: row.contributor, date: row.updated_at, dateLabel: "Updated", eventDate: row.event_date,
-      excerpt: excerpt(row.excerpt || row.title), source: row.source_url,
-      photo: /^[a-f0-9-]{36}$/.test(row.photo_id || "") ? `/api/evidence-files/${row.photo_id}?inline=1` : "",
-      photoCount: row.photo_count, themes: row.themes_json ? JSON.parse(row.themes_json) : [],
-      previewHref: `/volunteer/evidence/${row.id}/preview?version=${row.version}`,
-      editHref: `/volunteer/evidence/${row.id}?edit=1#edit-update`,
-    })),
+    ...updates.filter(row => row.status === "pending" && !row.duplicate_of && notOwn(row.owner, email)).map(row => volunteerWorkspaceReviewEntry(row, email)),
     ...profiles.filter(row => row.status === "pending" && notOwn(row.submitted_by, email)).map(row => ({
       href: `/admin/local-changes/${row.id}`, title: row.display_name, type: "Profile or role change", date: row.created_at, excerpt: excerpt(row.excerpt),
     })),
@@ -51,6 +42,19 @@ export function workspaceReviewEntries({ updates = [], profiles = [], meetings =
       eventDate: row.meeting_date, excerpt: excerpt(row.excerpt), source: row.source_url,
     })),
   ]);
+}
+
+export function volunteerWorkspaceReviewEntry(row, email, published = false) {
+  return {
+      href: `/volunteer/evidence/${row.id}`, title: row.display_name || row.title, type: "Volunteer person update",
+      context: [row.community_name,row.role_label].filter(Boolean).join(" · "),
+      contributor: row.contributor, date: published ? row.published_at : row.updated_at, dateLabel: published ? "Published" : "Updated", eventDate: row.event_date,
+      excerpt: excerpt(row.excerpt || row.title), source: row.source_url,
+      photo: /^[a-f0-9-]{36}$/.test(row.photo_id || "") ? `/api/evidence-files/${row.photo_id}?inline=1` : "",
+      photoCount: row.photo_count, themes: row.themes_json ? JSON.parse(row.themes_json) : [],
+      previewHref: `/volunteer/evidence/${row.id}/preview?version=${row.version}${published ? "&published=1" : ""}`,
+      editHref: notOwn(row.owner, email) ? `/volunteer/evidence/${row.id}?edit=${published ? "published" : "1"}#edit-update` : "",
+  };
 }
 
 export function newestWorkspaceEntries(entries, limit = 24) {

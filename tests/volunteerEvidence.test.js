@@ -8,7 +8,7 @@ import {createEvidenceHandlers} from '../src/lib/volunteerEvidenceHttp.js';
 import {localRoleMergeStatements} from '../src/lib/localGovernment.js';
 import {listVolunteerActivity} from '../src/lib/adminVolunteerActivity.js';
 import {budgetPolicyTags} from '../src/lib/volunteerEvidence.js';
-import {editPendingEvidence} from '../src/lib/volunteerEvidence.js';
+import {editPendingEvidence,editPublishedEvidence,listPublishedEvidenceForReview} from '../src/lib/volunteerEvidence.js';
 const author={email:'volunteer@example.test',role:'volunteer'},other={email:'other@example.test',role:'volunteer'},admin={email:'reviewer@example.test',role:'super_admin'};
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 function fixture(t,{applyTownDefaults=true,applyReviewWorkspace=true}={}){const sql=new DatabaseSync(':memory:');t.after(()=>sql.close());sql.exec('PRAGMA foreign_keys=ON');sql.exec(read('migrations/0003_unified_people.sql').split('-- Current legislators become people first')[0]);sql.exec('ALTER TABLE d1_people ADD COLUMN name_aliases TEXT');for(const f of ['0045_add_person_profile_bio','0048_local_government_roles','0049_local_directory_metadata','0051_local_change_review','0052_local_meeting_decisions','0053_volunteer_workspace'])sql.exec(read(`migrations/${f}.sql`));sql.exec("CREATE TABLE volunteer_reviewers(email TEXT PRIMARY KEY,name TEXT,status TEXT,role TEXT)");sql.exec(read('migrations/0054_volunteer_town_evidence.sql'));sql.exec(read('migrations/0055_source_watch.sql'));sql.exec(read('migrations/0056_source_evidence_handoff.sql'));if(applyTownDefaults)sql.exec(read('migrations/0057_town_assignment_defaults.sql'));if(applyReviewWorkspace)sql.exec(read('migrations/0058_evidence_review_workspace.sql'));
@@ -58,6 +58,38 @@ test('a reviewer can edit pending content without publishing or changing authors
  await assert.rejects(reviewEvidence(db,admin,{id:row.id,version:pending.version,decision:'published'}),{status:409});
  await reviewEvidence(db,admin,{id:row.id,version:saved.version,decision:'published'});
  await assert.rejects(editPendingEvidence(db,admin,edit),{status:409});
+});
+
+test('reviewers can correct the approved copy without resetting its date or overwriting a pending revision',async t=>{
+ const {db}=fixture(t);
+ let row=await draft(db);
+ row=await saveEvidence(db,author,{id:row.id,version:row.version,draft:{format:'community',summary:'Original account',email:'private@example.test',taggedPersonIds:[2]}});
+ row=await submitEvidence(db,author,{id:row.id,version:row.version});
+ const change={id:row.id,version:row.version,changes:{summary:'Public correction'}};
+ await assert.rejects(editPublishedEvidence(db,admin,change),{status:409});
+ row=await reviewEvidence(db,admin,{id:row.id,version:row.version,decision:'published'});
+ const date=row.published_at, edit={...change,version:row.version};
+ await assert.rejects(editPublishedEvidence(db,author,edit),{status:403});
+ await assert.rejects(editPublishedEvidence(db,{...author,role:'super_admin'},edit),{status:403});
+ row=await editPublishedEvidence(db,admin,edit);
+ assert.equal(row.status,'published');
+ assert.equal(row.published.summary,'Public correction');
+ assert.equal(row.published_at,date);
+ assert.equal(row.published.email,undefined);
+ assert.equal(row.draft.email,'private@example.test');
+ assert.deepEqual(row.published.taggedPersonIds,[2]);
+ assert.equal((await evidenceHistory(db,admin,row.id))[0].changed_by,admin.email);
+ await assert.rejects(editPublishedEvidence(db,admin,edit),{status:409});
+
+ row=await saveEvidence(db,author,{id:row.id,version:row.version,draft:{format:'community',summary:'Private pending revision'}});
+ row=await submitEvidence(db,author,{id:row.id,version:row.version});
+ row=await editPublishedEvidence(db,admin,{id:row.id,version:row.version,changes:{summary:'Corrected live copy'}});
+ assert.equal(row.status,'pending');
+ assert.equal(row.draft.summary,'Private pending revision');
+ assert.equal((await publishedEvidence(db,{personId:1}))[0].evidence.summary,'Corrected live copy');
+ await assert.rejects(listPublishedEvidenceForReview(db,author),{status:403});
+ assert.equal((await listPublishedEvidenceForReview(db,admin,{query:'SHARED'})).rows[0].excerpt,'Corrected live copy');
+ assert.equal((await listPublishedEvidenceForReview(db,admin,{query:'Private pending revision'})).rows.length,0);
 });
 
 test('community-style drafts can submit a thought with policy tags and canonical mentions, without publishing email',async t=>{

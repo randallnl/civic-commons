@@ -117,11 +117,11 @@ export async function createEvidence(db,session,input){
  return getEvidence(db,session,row.id);
 }
 
-async function validDraft(db,row,value,complete=false){const draft=parse(draftSchema,value);const roles=await evidenceRoleOptions(db,row.person_id);const role=roles.find(r=>r.key===draft.roleKey);if(!role)throw new LocalGovernmentError('This role no longer belongs to this person. Select their current record.');
+async function validDraft(db,row,value,complete=false,{previouslyApprovedWithoutLink=false}={}){const draft=parse(draftSchema,value);const roles=await evidenceRoleOptions(db,row.person_id);const role=roles.find(r=>r.key===draft.roleKey);if(!role)throw new LocalGovernmentError('This role no longer belongs to this person. Select their current record.');
  if(draft.sourceUrl)parse(z.url({protocol:/^https?$/}),draft.sourceUrl);
  for(const field of ['eventDate','capturedOn'])if(draft[field]){parse(z.iso.date(),draft[field]);if(draft[field]>localToday())throw new LocalGovernmentError('Evidence dates cannot be in the future.');}
  if(complete && draft.format==='community' && !draft.summary && !draft.sourceUrl && !draft.photos.length && !draft.attachments.length)throw new LocalGovernmentError('Add a thought, link, or photo before submitting.');
- if(complete && draft.format==='evidence'){for(const k of ['title','eventDate','capturedOn','sourceLocation','summary'])if(!draft[k])throw new LocalGovernmentError('Complete the title, dates, source location, and factual description.');if(!draft.sourceUrl&&!draft.attachments.length)throw new LocalGovernmentError('Add a source link or screenshot/document.');if(!draft.sourceUrl&&!draft.reviewerNote)throw new LocalGovernmentError('Explain why the original source link is unavailable.');}
+ if(complete && draft.format==='evidence'){for(const k of ['title','eventDate','capturedOn','sourceLocation','summary'])if(!draft[k])throw new LocalGovernmentError('Complete the title, dates, source location, and factual description.');if(!draft.sourceUrl&&!draft.attachments.length)throw new LocalGovernmentError('Add a source link or screenshot/document.');if(!draft.sourceUrl&&!draft.reviewerNote&&!previouslyApprovedWithoutLink)throw new LocalGovernmentError('Explain why the original source link is unavailable.');}
  const fileIds=[...new Set([...draft.attachments,...draft.photos])];
  if(fileIds.length){
   const {results}=await db.prepare(`SELECT id,content_type FROM volunteer_evidence_files WHERE evidence_id=? AND id IN (${fileIds.map(()=>'?').join(',')})`).bind(row.id,...fileIds).all();
@@ -153,16 +153,55 @@ function draftForSave(previous, next){
 export function canEditPendingEvidence(session,row){
  return canReviewLocalChanges(session)&&Boolean(session.email)&&row.owner!==session.email.trim().toLowerCase()&&row.status==='pending'&&!row.duplicate_of;
 }
+export function canEditPublishedEvidence(session,row){
+ return canReviewLocalChanges(session)&&Boolean(session.email)&&row.owner!==session.email.trim().toLowerCase()&&Boolean(row.published)&&!row.duplicate_of;
+}
 const reviewEditFields=['summary','title','displayName','sourceUrl','photos','freeStateThemes'];
 const reviewEditSchema=z.object(Object.fromEntries(reviewEditFields.map(key=>[key,draftSchema.shape[key].unwrap().optional()]))).strict();
+const reviewEditInputSchema=z.object({id,version:id,changes:reviewEditSchema}).strict();
 export async function editPendingEvidence(db,session,input){
  reviewer(session);
- const p=parse(z.object({id,version:id,changes:reviewEditSchema}).strict(),input);
+ const p=parse(reviewEditInputSchema,input);
  const row=await getEvidence(db,session,p.id);
  if(row.owner===volunteerActor(session))throw new LocalGovernmentError('Another reviewer must edit your pending update.',403);
  if(!canEditPendingEvidence(session,row))throw new LocalGovernmentError('Only pending updates that are not linked duplicates can be edited here.',409);
  const updated=await validDraft(db,row,{...cleanDraft(row.draft),...p.changes},true);
  return mutate(db,session,row,p.version,'draft_json=?',[JSON.stringify(updated)]);
+}
+export async function editPublishedEvidence(db,session,input){
+ reviewer(session);
+ const p=parse(reviewEditInputSchema,input),row=await getEvidence(db,session,p.id);
+ if(row.owner===volunteerActor(session))throw new LocalGovernmentError('Another reviewer must edit your published update.',403);
+ if(!canEditPublishedEvidence(session,row))throw new LocalGovernmentError('There is no published version to edit.',409);
+ if(row.status!=='published'&&p.changes.photos?.some(photo=>!row.published.photos?.includes(photo)))throw new LocalGovernmentError('Photos from an unpublished revision must be reviewed separately.',409);
+ const updated=await validDraft(db,row,{...cleanDraft(row.published),...p.changes},true,{previouslyApprovedWithoutLink:!row.published.sourceUrl});
+ const {reviewerNote,email,...publicData}=updated;
+ const live=JSON.stringify(publicData);
+ if(row.status!=='published')return mutate(db,session,row,p.version,'published_json=?',[live]);
+ const draft={...publicData,reviewerNote:row.draft.reviewerNote||'',email:row.draft.email||''};
+ return mutate(db,session,row,p.version,'published_json=?,draft_json=?',[live,JSON.stringify(draft)]);
+}
+
+export async function listPublishedEvidenceForReview(db,session,{before=0,query=''}={}){
+ reviewer(session);
+ const where=['e.published_json IS NOT NULL','e.duplicate_of IS NULL'],args=[];
+ if(before){parse(id,before);where.push('e.id<?');args.push(before);}
+ const search=String(query).trim().slice(0,120).toLowerCase();
+ if(search){
+  where.push(`(instr(lower(p.display_name),?)>0 OR instr(lower(c.name),?)>0
+   OR instr(lower(COALESCE(json_extract(e.published_json,'$.summary'),'')),?)>0
+   OR instr(lower(COALESCE(json_extract(e.published_json,'$.title'),'')),?)>0)`);
+  args.push(search,search,search,search);
+ }
+ const {results}=await db.prepare(`SELECT e.id,e.owner,e.status,e.version,e.published_at,e.updated_at,p.display_name,c.name AS community_name,
+  json_extract(e.published_json,'$.title') AS title,json_extract(e.published_json,'$.roleLabel') AS role_label,
+  json_extract(e.published_json,'$.eventDate') AS event_date,json_extract(e.published_json,'$.displayName') AS contributor,
+  json_extract(e.published_json,'$.sourceUrl') AS source_url,json_extract(e.published_json,'$.photos[0]') AS photo_id,
+  json_array_length(e.published_json,'$.photos') AS photo_count,json_extract(e.published_json,'$.freeStateThemes') AS themes_json,
+  substr(json_extract(e.published_json,'$.summary'),1,501) AS excerpt
+  FROM volunteer_evidence e JOIN d1_people p ON p.id=e.person_id JOIN local_communities c ON c.id=e.community_id
+  WHERE ${where.join(' AND ')} ORDER BY e.id DESC LIMIT 25`).bind(...args).all();
+ return {rows:results.slice(0,24),nextCursor:results.length>24?results[23].id:0};
 }
 export async function saveEvidence(db,session,input){const p=parse(z.object({id,version:id,draft:z.unknown()}).strict(),input),row=await getEvidence(db,session,p.id);await requireTown(db,session,row.community_id);if(row.duplicate_of)throw new LocalGovernmentError('A reviewer must remove the duplicate link before this update can be edited.',409);if(row.owner!==volunteerActor(session)||!['draft','needs_changes','rejected','published'].includes(row.status))throw new LocalGovernmentError('Only the author can edit an update that is not awaiting review.',403);const d=await validDraft(db,row,draftForSave(row.draft,p.draft));return mutate(db,session,row,p.version,"draft_json=?,status='draft'",[JSON.stringify(d)]);}
 export async function submitEvidence(db,session,input){const p=parse(z.object({id,version:id}).strict(),input),row=await getEvidence(db,session,p.id);await requireTown(db,session,row.community_id);if(row.duplicate_of)throw new LocalGovernmentError('A reviewer must remove the duplicate link before resubmission.',409);if(row.owner!==volunteerActor(session))throw new LocalGovernmentError('Only the author can submit.',403);if(row.status==='pending'&&row.version===p.version+1)return row;if(!['draft','needs_changes'].includes(row.status))throw new LocalGovernmentError('Save a draft before submitting.',409);const d=await validDraft(db,row,cleanDraft(row.draft),true);return mutate(db,session,row,p.version,"draft_json=?,status='pending',review_note='',review_fields_json='[]'",[JSON.stringify(d)]);}

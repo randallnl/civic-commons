@@ -9,7 +9,7 @@ import EvidenceDuplicateReview from '../../../components/EvidenceDuplicateReview
 import CommunityUpdateFields from '../../../components/CommunityUpdateFields.astro';
 import {currentAdminSession} from '../../../lib/adminAuth';
 import {canReviewLocalChanges} from '../../../lib/localChangeReview.js';
-import {getEvidence,evidenceReviewContext,correctionFields,evidenceStateLabel,evidenceRoleOptions,evidenceHistory,canWorkInTown,canEditPendingEvidence,evidenceFreeStateThemes,budgetPolicyTags,evidencePhotoLimit} from '../../../lib/volunteerEvidence.js';
+import {getEvidence,evidenceReviewContext,correctionFields,evidenceStateLabel,evidenceRoleOptions,evidenceHistory,canWorkInTown,canEditPendingEvidence,canEditPublishedEvidence,evidenceFreeStateThemes,budgetPolicyTags,evidencePhotoLimit} from '../../../lib/volunteerEvidence.js';
 import {safePublicUrl} from '../../../lib/localDirectory.js';
 import {profilePhotoUrl} from '../../../lib/photos.js';
 import profileIcon from '../../../assets/profile icon.png';
@@ -24,21 +24,28 @@ const photo=profilePhotoUrl(safePublicUrl(row.photo_url))||profileIcon.src;
 const photoFiles=files.filter(file=>file.content_type.startsWith('image/')&&!d.attachments?.includes(file.id));
 const legacyTags=Object.entries(evidenceFreeStateThemes).filter(([key])=>d.freeStateThemes?.includes(key)&&!Object.hasOwn(budgetPolicyTags,key));
 const reviewCorrectionOptions=Object.entries(correctionFields).filter(([key])=>['source','account','freeStateThemes','photos','mentions'].includes(key));
-const reviewerEditable=canEditPendingEvidence(session,row);
+const pendingEditable=canEditPendingEvidence(session,row),publishedEditable=canEditPublishedEvidence(session,row);
+const viewPublishedEdit=publishedEditable&&(Astro.url.searchParams.get('edit')==='published'||row.status==='published');
+const reviewerEditable=viewPublishedEdit||pendingEditable;
+const reviewEditEntry=viewPublishedEdit?row.published:d;
+const reviewEditPhotos=files.filter(file=>file.content_type.startsWith('image/')&&!reviewEditEntry.attachments?.includes(file.id)
+  &&(!viewPublishedEdit||row.status==='published'||reviewEditEntry.photos?.includes(file.id)));
+const reviewEditTags=Object.entries(evidenceFreeStateThemes).filter(([key])=>Object.hasOwn(budgetPolicyTags,key)||reviewEditEntry.freeStateThemes?.includes(key));
 ---
 <Layout title={`Update: ${row.display_name}`} privatePage><VolunteerNav session={session}/>
 <header>
-  {reviewer&&<p><a href="/workspace?view=review">← Back to review inbox</a></p>}
+  {reviewer&&<p><a href={viewPublishedEdit?'/workspace?view=review&queue=published':'/workspace?view=review'}>{viewPublishedEdit?'← Back to published volunteer updates':'← Back to review inbox'}</a></p>}
   <div class="evidence-person">
     <img id="evidence-portrait" src={photo} data-fallback={profileIcon.src} alt="" width="64" height="80" />
     <div>
       <p class="eyebrow">{row.community_name} · {evidenceStateLabel(row)}</p>
       <h1>{row.display_name}</h1>
       <p><a href={`/people/${row.slug}`}>Open shared profile</a> · <a href={roles.some(r=>r.key.startsWith('local-'))?`/volunteer/local-government?personId=${row.person_id}`:'/admin/profiles'}>Profile and role tasks</a></p>
+      {publishedEditable&&<p class="actions"><a href="?edit=published#edit-update">Edit published update</a>{pendingEditable&&<a href="?edit=1#edit-update">Edit pending revision</a>}</p>}
     </div>
   </div>
 </header>
-<p id="evidence-status" role="status" aria-live="polite">{reviewerEditable&&Astro.url.searchParams.get('saved')==='1'?'Edits saved. This update is still pending review.':''}</p>
+<p id="evidence-status" role="status" aria-live="polite">{reviewerEditable&&Astro.url.searchParams.get('saved')==='1'?(viewPublishedEdit?'Edits saved to the live update.':'Edits saved. This update is still pending review.'):''}</p>
 {row.sourceOrigin&&<details class="panel source-origin"><summary>Original source-feed reference</summary><p class="hint">Saved when this update was started. The feed may change later. This collected reference is private and has not been verified by publication of this update.</p><p><strong>{row.sourceOrigin.sourceName}</strong> · {row.sourceOrigin.title}</p>{row.sourceOrigin.excerpt&&<p class="note">{row.sourceOrigin.excerpt}</p>}<p><a href={row.sourceOrigin.url} target="_blank" rel="noopener noreferrer">Open captured source link</a> · <a href={`/volunteer/source-feed/${row.source_item_id}`}>View source and your related updates</a></p></details>}
 {row.duplicate_of&&<p class="notice">This update is linked as a duplicate of submission #{row.duplicate_of}. Its sources and history are retained. Request help below if the link needs correction.</p>}
 {row.review_note&&<aside class="notice"><strong>Reviewer feedback</strong>{row.reviewFields.length>0&&<ul>{row.reviewFields.map(field=><li>{correctionFields[field]}</li>)}</ul>}<p class="note">{row.review_note}</p></aside>}
@@ -63,23 +70,24 @@ const reviewerEditable=canEditPendingEvidence(session,row);
   <div class="actions"><button type="submit">Submit for Review</button><button type="button" class="secondary" id="preview-evidence">Preview update</button><button type="button" class="secondary" id="save-draft">Save draft</button></div>
 </form>:reviewer&&!own?<EvidenceSourceComparison row={row} files={files}/>:<section class="panel"><h2>Submitted update</h2><EvidenceRecord entry={d} personName={row.display_name} communityName={row.community_name}/>{d.reviewerNote&&<p class="note"><strong>Private reviewer note:</strong> {d.reviewerNote}</p>}{own&&!allowed&&<p class="notice">Your town assignment is inactive. Your saved work remains available; contact your coordinator to resume contributions.</p>}</section>}
 <section id="entry-preview" class="panel" hidden><h2>Check your update</h2><p>This preview is private. A reviewer checks the sources before publication.</p><iframe id="preview-frame" title="Public update preview"></iframe><div class="actions"><button type="button" id="submit-evidence">Submit for review</button><button type="button" class="secondary" id="keep-editing">Keep editing</button></div></section>
-{reviewerEditable&&<details id="edit-update" class="panel" open={Astro.url.searchParams.get('edit')==='1'}>
-  <summary>Edit pending update</summary>
-  <p class="hint">Saving records your changes in the revision history. It does not approve or publish the update.</p>
-  <form id="review-edit-form">
-    <label>Title<input name="title" value={d.title} maxlength="300" required={d.format!=='community'}/></label>
-    <label>Update text<textarea name="summary" rows="6" maxlength="5000" required={d.format!=='community'}>{d.summary}</textarea></label>
-    <label>Public contributor name<input name="displayName" value={d.displayName} maxlength="160"/></label>
-    <label>Source link<input name="sourceUrl" type="url" value={d.sourceUrl} maxlength="2048"/></label>
-    {photoFiles.length>0&&<fieldset class="update-themes"><legend>Photos to include</legend>{photoFiles.map(f=><label class="attachment"><input type="checkbox" name="photos" value={f.id} checked={d.photos?.includes(f.id)}/><span><a href={`/api/evidence-files/${f.id}?inline=1`} target="_blank" rel="noopener">{f.filename}</a></span></label>)}</fieldset>}
-    <fieldset class="update-themes"><legend>Policy tags</legend><div class="theme-options">{[...Object.entries(budgetPolicyTags),...legacyTags].map(([value,label])=><label class="attachment"><input type="checkbox" name="freeStateThemes" value={value} checked={d.freeStateThemes?.includes(value)}/><span>{label}</span></label>)}</div></fieldset>
-    <button type="submit">Save edits</button>
+{reviewerEditable&&<details id="edit-update" class="panel" open={['1','published'].includes(Astro.url.searchParams.get('edit')||'')}>
+  <summary>{viewPublishedEdit?'Edit published update':'Edit pending update'}</summary>
+  <p class="hint">{viewPublishedEdit?'Saving updates the live post and records the change in revision history.':'Saving records your changes in the revision history. It does not approve or publish the update.'}</p>
+  {viewPublishedEdit&&row.status!=='published'&&<p class="notice">There is a separate unpublished revision. These edits won’t change that revision. Compare it with the live version before approving it.</p>}
+  <form id="review-edit-form" data-published={viewPublishedEdit?'1':'0'}>
+    <label>Title<input name="title" value={reviewEditEntry.title} maxlength="300" required={reviewEditEntry.format!=='community'}/></label>
+    <label>Update text<textarea name="summary" rows="6" maxlength="5000" required={reviewEditEntry.format!=='community'}>{reviewEditEntry.summary}</textarea></label>
+    <label>Public contributor name<input name="displayName" value={reviewEditEntry.displayName} maxlength="160"/></label>
+    <label>Source link<input name="sourceUrl" type="url" value={reviewEditEntry.sourceUrl} maxlength="2048"/></label>
+    {reviewEditPhotos.length>0&&<fieldset class="update-themes"><legend>Photos to include</legend>{reviewEditPhotos.map(f=><label class="attachment"><input type="checkbox" name="photos" value={f.id} checked={reviewEditEntry.photos?.includes(f.id)}/><span><a href={`/api/evidence-files/${f.id}?inline=1`} target="_blank" rel="noopener">{f.filename}</a></span></label>)}</fieldset>}
+    <fieldset class="update-themes"><legend>Policy tags</legend><div class="theme-options">{reviewEditTags.map(([value,label])=><label class="attachment"><input type="checkbox" name="freeStateThemes" value={value} checked={reviewEditEntry.freeStateThemes?.includes(value)}/><span>{label}</span></label>)}</div></fieldset>
+    <button type="submit">{viewPublishedEdit?'Save changes to live update':'Save edits'}</button>
   </form>
 </details>}
 {reviewContext&&<EvidenceDuplicateReview row={row} context={reviewContext} canDecide={!own&&(row.status==='pending'||Boolean(row.duplicate_of))}/>}
 {reviewer&&!own&&row.status==='pending'&&<form id="review-form" class="panel"><h2>Review this update</h2><p>Check the original source, attribution, office and date, surrounding context, and whether impacts are supported. A proposal is not an adopted decision. Check any reported threat in its full context. These topics do not establish affiliation.</p><label>Decision<select name="decision"><option value="needs_changes">Request changes</option><option value="published">Approve and publish</option><option value="rejected">Do not accept</option></select></label><fieldset id="correction-fields"><legend>What needs correction?</legend><p class="hint">Choose the areas to revisit, then explain the specific change below.</p>{reviewCorrectionOptions.map(([value,label])=><label class="correction-field"><input type="checkbox" name="fields" value={value}/>{label}</label>)}</fieldset><label><span id="review-note-label">Explain the correction and how to resolve it</span><textarea name="note" rows="3" maxlength="2000" minlength="5" required placeholder="Example: Add the preceding exchange at 00:40:00 and clarify that this was a proposal, not an adopted decision."></textarea></label><button>Save review</button></form>}
 <details class="panel" id="help" open={Boolean(row.help_question)}><summary>Request help</summary>{row.help_question&&<p class="note"><strong>Question:</strong> {row.help_question}</p>}{row.help_answer&&<p class="note"><strong>Reply:</strong> {row.help_answer}</p>}{(own||reviewer)&&<form id="help-form" data-answer={!own?'true':'false'}><label>{own?'What do you need help with?':'Reply to the volunteer'}<textarea name="text" rows="3" required minlength="5" maxlength="2000"></textarea></label><button>{own?'Request help':'Save reply'}</button></form>}</details>
-<details class="panel"><summary>Revision history</summary>{history.map(h=><details><summary>Version {h.version} · {evidenceStateLabel(h)} · {h.occurred_at} UTC</summary><p>Changed by {h.changed_by}</p>{h.duplicate_of&&<p>Linked to submission #{h.duplicate_of}</p>}{JSON.parse(h.review_fields_json).length>0&&<p>Correction areas: {JSON.parse(h.review_fields_json).map(field=>correctionFields[field]).join(', ')}</p>}{h.review_note&&<p class="note">{h.review_note}</p>}<p class="note">{h.help_question&&`Help question: ${h.help_question}`}</p><p class="note">{h.help_answer&&`Help reply: ${h.help_answer}`}</p><EvidenceRecord entry={JSON.parse(h.draft_json)} personName={row.display_name} communityName={row.community_name}/></details>)}</details>
+<details class="panel"><summary>Revision history</summary>{history.map(h=><details><summary>Version {h.version} · {evidenceStateLabel(h)} · {h.occurred_at} UTC</summary><p>Changed by {h.changed_by}</p>{h.duplicate_of&&<p>Linked to submission #{h.duplicate_of}</p>}{JSON.parse(h.review_fields_json).length>0&&<p>Correction areas: {JSON.parse(h.review_fields_json).map(field=>correctionFields[field]).join(', ')}</p>}{h.review_note&&<p class="note">{h.review_note}</p>}<p class="note">{h.help_question&&`Help question: ${h.help_question}`}</p><p class="note">{h.help_answer&&`Help reply: ${h.help_answer}`}</p><EvidenceRecord entry={JSON.parse(h.draft_json)} personName={row.display_name} communityName={row.community_name}/>{reviewer&&h.published_json&&h.status!=='published'&&<details><summary>Live copy at this revision</summary><EvidenceRecord entry={JSON.parse(h.published_json)} personName={row.display_name} communityName={row.community_name}/></details>}</details>)}</details>
 <script id="evidence-config" type="application/json" set:html={JSON.stringify(config).replace(/</g,'\\u003c')}/>
 </Layout>
 <script>
@@ -125,9 +133,10 @@ editForm?.addEventListener('input',()=>{dirty=true;});
 editForm?.addEventListener('submit',e=>{e.preventDefault();run(async()=>{
  const data=new FormData(editForm);
  const changes=Object.fromEntries(['title','summary','displayName','sourceUrl'].map(key=>[key,data.get(key)]));
- await evidenceAction('editPending',{id:config.id,version,changes:{...changes,photos:data.getAll('photos'),freeStateThemes:data.getAll('freeStateThemes')}});
+ const published=editForm.dataset.published==='1';
+ await evidenceAction(published?'editPublished':'editPending',{id:config.id,version,changes:{...changes,photos:data.getAll('photos'),freeStateThemes:data.getAll('freeStateThemes')}});
  dirty=false;
- location.replace(`${location.pathname}?edit=1&saved=1#evidence-status`);
+ location.replace(`${location.pathname}?edit=${published?'published':'1'}&saved=1#evidence-status`);
 });});
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue='';}});
 form?.addEventListener('invalid',e=>{const details=(e.target as HTMLElement).closest('details');if(details)details.open=true;},true);

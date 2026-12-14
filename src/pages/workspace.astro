@@ -4,11 +4,11 @@ import {env} from 'cloudflare:workers';
 import Layout from '../components/MeetingDecisionLayout.astro';
 import WorkspaceReviewCard from '../components/WorkspaceReviewCard.astro';
 import {canEditOrganizations,canModerateContent,canReviewProfiles,canUploadAssets,canUseSourceDataTools,currentAdminSession} from '../lib/adminAuth';
-import {volunteerTowns,townCoverage,listEvidence,evidenceStateLabel} from '../lib/volunteerEvidence.js';
+import {volunteerTowns,townCoverage,listEvidence,listPublishedEvidenceForReview,evidenceStateLabel} from '../lib/volunteerEvidence.js';
 import {canSubmitLocalChanges,canReviewLocalChanges,changeStatusLabels,listLocalChanges} from '../lib/localChangeReview.js';
 import {listDecisionSubmissions} from '../lib/meetingDecisions.js';
 import {listMyWorkspaceTasks,taskLabels,taskStates} from '../lib/volunteerWorkspace.js';
-import {newestWorkspaceEntries,publicWorkspaceReviewEntry,workspaceHref,workspaceReviewEntries,workspaceView} from '../lib/sharedWorkspace.js';
+import {newestWorkspaceEntries,publicWorkspaceReviewEntry,volunteerWorkspaceReviewEntry,workspaceHref,workspaceReviewEntries,workspaceView} from '../lib/sharedWorkspace.js';
 import {getPendingCommunityUpdates} from '../lib/communityUpdates.js';
 import {safePublicUrl} from '../lib/localDirectory.js';
 import {reviewerRoleLabel} from '../lib/volunteerReviewers.js';
@@ -24,6 +24,15 @@ const canUseData=canEditOrganizations(session)||canUploadAssets(session)||canUse
 const view=workspaceView(params.get('view'),{canContribute,canReview});
 const db=env.d1_db;
 let towns=[],coverage=null,work=[],reviewItems=[],publicReviewItems=[],error='';
+const showPublished=view==='review'&&canReviewLocal&&params.get('queue')==='published';
+const publishedQuery=(params.get('q')||'').trim().slice(0,120),cursor=Number(params.get('before'));
+let publishedItems=[],publishedNext=0;
+function publishedHref({query='',before=0}={}){
+  const link=new URLSearchParams({view:'review',queue:'published'});
+  if(query)link.set('q',query);
+  if(before)link.set('before',String(before));
+  return `/workspace?${link}`;
+}
 
 async function readOr(run, fallback) {
   try {return await run();} catch(cause){
@@ -54,7 +63,11 @@ if(view==='work'){
     ...meetings.rows.map(m=>({href:`/volunteer/meeting-submissions/${m.id}`,title:m.title||'Meeting decision',type:'Meeting decision',context:m.body_name,status:changeStatusLabels[m.status],date:m.created_at})),
   ]);
 }
-if(view==='review'){
+if(showPublished){
+  const published=await readOr(()=>listPublishedEvidenceForReview(db,session,{query:publishedQuery,before:Number.isSafeInteger(cursor)&&cursor>0?cursor:0}),{rows:[],nextCursor:0});
+  publishedItems=published.rows.map(row=>volunteerWorkspaceReviewEntry(row,session.email,true));
+  publishedNext=published.nextCursor;
+}else if(view==='review'){
   const [updates,profiles,meetings,publicUpdates]=await Promise.all([
     canReviewLocal?readOr(()=>listEvidence(db,session,{queue:true,excludeOwn:true}),[]):[],
     canReviewLocal?readOr(()=>listLocalChanges(db,session,{queue:true,status:'pending'}),{rows:[]}):{rows:[]},
@@ -109,6 +122,21 @@ const tabs=[['overview','Overview'],...(canContribute?[['town','Town coverage'],
   <p><a href="/volunteer/evidence">All person updates</a> · <a href="/volunteer/local-government?tab=mine">All profile tasks</a> · <a href="/volunteer/meeting-decisions#my-submissions">All meeting submissions</a></p>
 </section>}
 {view==='review'&&<section><h2>Review inbox</h2>
+  {canReviewLocal&&<nav class="workspace-tabs" aria-label="Update status">
+    <a href={workspaceHref('review')} aria-current={!showPublished?'page':undefined}>Pending</a>
+    <a href={publishedHref()} aria-current={showPublished?'page':undefined}>Published volunteer updates</a>
+  </nav>}
+  {showPublished?<section>
+    <h3>Published volunteer updates</h3>
+    <p>Find approved updates and edit the version currently visible on the site.</p>
+    <form method="get" action="/workspace" class="filters">
+      <input type="hidden" name="view" value="review"/><input type="hidden" name="queue" value="published"/>
+      <label>Search by person, town, or update text<input type="search" name="q" value={publishedQuery} maxlength="120"/></label>
+      <button>Search</button>{publishedQuery&&<a href={publishedHref()}>Clear search</a>}
+    </form>
+    {publishedItems.length?<div>{publishedItems.map(item=><WorkspaceReviewCard item={item}/>)}</div>:<p class="empty">No published volunteer updates match.</p>}
+    {publishedNext>0&&<p><a href={publishedHref({query:publishedQuery,before:publishedNext})}>Older published updates</a></p>}
+  </section>:<>
   {canModerate&&canReviewLocal&&<nav class="actions" aria-label="Review queues"><a href="#volunteer-review">Volunteer submissions</a><a href="#public-review">Public community updates</a></nav>}
   {canReviewLocal&&<>
     <h3 id="volunteer-review">Volunteer submissions</h3>
@@ -120,6 +148,7 @@ const tabs=[['overview','Overview'],...(canContribute?[['town','Town coverage'],
     <h3 id="public-review">Public community updates</h3>
     {publicReviewItems.length?<div>{publicReviewItems.map(item=><WorkspaceReviewCard item={item}/>)}</div>:<p class="empty">No pending public community updates to show.</p>}
     <p><a href="/admin/moderation#community-updates">Open the full moderation queue</a> for additional updates and other public submissions.</p>
+  </>}
   </>}
 </section>}
 </Layout>
