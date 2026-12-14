@@ -6,11 +6,12 @@ import {
   partyClassName,
 } from "../lib/candidatesApi";
 import profileIcon from "../assets/profile icon.png";
+import CommunityUpdatesBadge from "./CommunityUpdatesBadge.astro";
 import { isFreeStater, isTpActionAligned } from "../lib/civicTags";
 import { FREE_STATE_ALIGNED_TOOLTIP, TPACTION_ALIGNED_TOOLTIP } from "../lib/alignmentTags";
 import { profilePhotoUrl } from "../lib/photos";
 
-const { candidate } = Astro.props;
+const { candidate, hasCommunityUpdates = false } = Astro.props;
 
 const name = candidateName(candidate);
 const profileHref = candidate.legislatorProfileUrl || `/people/${candidateSlug(candidate)}`;
@@ -247,6 +248,7 @@ function uniqueTowns(towns = []) {
       )}
       {officeTypeLabel && <span>{officeTypeLabel}</span>}
       {candidate.currentLegislator && <span>Current Legislator</span>}
+      {hasCommunityUpdates && <CommunityUpdatesBadge profileHref={profileHref} />}
     </div>
 
     <p class="office-line">{officeParts.join(", ") || "Office not listed"}</p>

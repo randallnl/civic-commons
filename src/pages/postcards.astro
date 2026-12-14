@@ -8,6 +8,7 @@ import { billDetailPath, getRollCallVotes, rollCallPath } from "../lib/billsApi"
 import { lookupLegislatorsByAddress } from "../lib/legislatorAddressLookup";
 import { normalizeWardNumber } from "../lib/legislativeSearch";
 import { profilePhotoUrl } from "../lib/photos";
+import { SENATE_MAIL_SOURCE, loadSenateMailingDirectory, officialPostcardMailing } from "../lib/postcardMailing";
 import { POSTCARD_BILLS, POSTCARD_VOTE_YEAR, postcardLookupScope, postcardRollCallRows } from "../lib/postcardVotes";
 import { repName } from "../lib/repsApi";
 
@@ -33,6 +34,7 @@ if (submitted) {
 
 const { place, wardOptions, ward, needsWard, reps, districts } = postcardLookupScope(lookup);
 const hasMatch = Boolean(reps.length || districts.length);
+const senateDirectory = reps.some((rep) => rep.chamber === "Senate") ? loadSenateMailingDirectory() : null;
 const records = new Map();
 if (hasMatch) {
   const calls = POSTCARD_BILLS.flatMap((bill) => bill.calls.map((call) => ({ ...call, code: bill.code })))
@@ -52,6 +54,7 @@ if (hasMatch) {
     }));
   }
 }
+const senateOffices = await senateDirectory || new Map();
 
 function key(call) { return `${call.code}:${call.body}:${call.sequence}`; }
 function chamber(body) { return body === "S" ? "Senate" : "House"; }
@@ -122,12 +125,22 @@ function showDate(value) {
             {reps.length ? <ul>
               {reps.map((rep) => {
                 const href = profileHref(rep.slug || rep.personid || rep.id);
+                const name = repName(rep);
+                const mailing = officialPostcardMailing(rep, name, senateOffices);
                 return <li>
-                  <img class="portrait" src={profilePhotoUrl(rep.photo) || profileIcon.src} data-postcard-portrait-fallback={profileIcon.src} alt="" width="44" height="52" loading="lazy" decoding="async" />
-                  <div class="person-copy">
-                    {href ? <a href={href}>{repName(rep)}</a> : <strong>{repName(rep)}</strong>}
-                    <small>{rep.chamber}{rep.district ? ` · ${rep.district}` : ""}</small>
+                  <div class="roster-person">
+                    <img class="portrait" src={profilePhotoUrl(rep.photo) || profileIcon.src} data-postcard-portrait-fallback={profileIcon.src} alt="" width="44" height="52" loading="lazy" decoding="async" />
+                    <div class="person-copy">
+                      {href ? <a href={href}>{name}</a> : <strong>{name}</strong>}
+                      <small>{rep.chamber}{rep.district ? ` · ${rep.district}` : ""}</small>
+                    </div>
                   </div>
+                  {mailing ? (
+                    <div class="mailing">
+                      <a class="mail-label" href={mailing.source}>Official mailing address</a>
+                      <div class="mail-lines">{mailing.lines.map((line) => <span>{line}</span>)}</div>
+                    </div>
+                  ) : rep.chamber === "Senate" && <small class="mailing">Office address not verified. <a href={SENATE_MAIL_SOURCE}>Check the official Senate roster</a>.</small>}
                 </li>;
               })}
             </ul> : <p>The current roster did not return any names for this lookup.</p>}
@@ -181,7 +194,7 @@ function showDate(value) {
           <p>Thank you for voting [Yea/Nay] on the motion to [action] on [bill number]. This mattered to me because [your reason].</p>
           <p>[Your name], [your town]</p>
         </blockquote>
-        <p class="hint">Before mailing, confirm the recipient’s mailing address, especially if they’re no longer in office.</p>
+        <p class="hint">Use the official mailing address shown for current legislators. If your recipient is no longer in office, confirm a public mailing address before sending.</p>
       </section>
     </main>
     <SiteFooter />
@@ -237,8 +250,13 @@ function showDate(value) {
   #postcard-results { scroll-margin-top: 5rem; }
   .ward-form, .roster { margin-bottom: .85rem; }
   .roster h3, .bill h3, .motion h4 { margin: 0; }
-  .roster ul { list-style: none; display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,13rem),1fr)); padding: 0; gap: .55rem 1rem; }
-  .roster li, .vote-person { display: flex; align-items: center; gap: .6rem; min-width: 0; }
+  .roster ul { list-style: none; display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,14rem),1fr)); padding: 0; gap: .65rem; }
+  .roster li { min-width: 0; padding: .7rem; border: 1px solid #e6e9ef; border-radius: .3rem; }
+  .roster-person, .vote-person { display: flex; align-items: center; gap: .6rem; min-width: 0; }
+  .mailing { display: block; margin-top: .55rem; padding-top: .5rem; border-top: 1px solid #e6e9ef; font-size: .86rem; overflow-wrap: anywhere; }
+  .mail-label { font-size: .8rem; }
+  .mail-lines { margin-top: .2rem; line-height: 1.4; }
+  .mail-lines span { display: block; }
   .portrait { display: block; flex: none; object-fit: cover; object-position: center 25%; border: 1px solid var(--line); border-radius: .3rem; background: #eef2f8; }
   .person-copy { min-width: 0; overflow-wrap: anywhere; }
   .person-copy small { display: block; color: var(--muted); font-size: .85rem; }

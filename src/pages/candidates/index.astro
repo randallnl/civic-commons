@@ -5,6 +5,8 @@ import CandidateCard from "../../components/CandidateCard.astro";
 import LegislativeSearchFilters from "../../components/LegislativeSearchFilters.astro";
 import TopNav from "../../components/TopNav.astro";
 import SiteFooter from "../../components/SiteFooter.astro";
+import { env } from "cloudflare:workers";
+import { candidateUpdateIdentity, peopleWithCommunityUpdates } from "../../lib/communityUpdateBadges";
 import {
   candidateName,
   candidateOfficePriority,
@@ -144,6 +146,7 @@ candidates = prioritizeLegislativeCandidates(
   filterLegislativeSearchResults(visibleCandidates, searchFilters),
 );
 candidates = await enrichCandidatesWithLegislators(candidates);
+const updateBadges = peopleWithCommunityUpdates(env.d1_db, candidates, candidate => candidateUpdateIdentity(candidate, candidateSlug(candidate)));
 
 try {
   nameOptions = await candidateNameOptions();
@@ -160,6 +163,7 @@ try {
 const hasFilters = hasLegislativeSearchFilters(searchFilters);
 const resultCount = candidates.length;
 const addressOfficeGroups = address ? groupCandidatesByOfficeDistrict(candidates) : [];
+const candidatesWithUpdates = await updateBadges;
 const addressSeatTotal = totalSeats(addressOfficeGroups);
 const civic = lookupData?.civic || {};
 const matchedDistricts = lookupData?.matchedDistricts || [];
@@ -935,7 +939,7 @@ function uniqueOptions(values = []) {
                       </div>
                       <div class="candidate-grid office-candidate-grid">
                         {group.candidates.map((candidate) => (
-                          <CandidateCard candidate={candidate} />
+                          <CandidateCard candidate={candidate} hasCommunityUpdates={candidatesWithUpdates.has(candidate)} />
                         ))}
                       </div>
                     </section>
@@ -944,7 +948,7 @@ function uniqueOptions(values = []) {
               ) : (
                 <div class="candidate-grid">
                   {candidates.map((candidate) => (
-                    <CandidateCard candidate={candidate} />
+                    <CandidateCard candidate={candidate} hasCommunityUpdates={candidatesWithUpdates.has(candidate)} />
                   ))}
                 </div>
               )}

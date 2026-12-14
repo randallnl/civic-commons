@@ -8,6 +8,7 @@ import SiteFooter from "../components/SiteFooter.astro";
 import { env } from "cloudflare:workers";
 import { getBillDetail, getBillSummaries } from "../lib/billsApi";
 import { lookupLegislatorsByAddress } from "../lib/legislatorAddressLookup";
+import { peopleWithCommunityUpdates, representativeUpdateIdentity } from "../lib/communityUpdateBadges";
 import {
   filterLegislativeRecordsByWard,
   filterLegislativeSearchResults,
@@ -186,6 +187,9 @@ const ward = wardNumber ? `Ward ${wardNumber}` : "";
 let houseReps = isWardedCommunity && selectedWard
   ? filterLegislativeRecordsByWard(houseRepsRaw, selectedWard)
   : houseRepsRaw;
+const updateBadges = !isEmbed
+  ? peopleWithCommunityUpdates(env.d1_db, [...senateReps, ...houseReps, ...directoryReps], representativeUpdateIdentity)
+  : new Set();
 const embedRepresentativePreviews = isEmbed
   ? [...senateReps, ...houseReps]
   : [];
@@ -221,6 +225,7 @@ if (!lookupData && directoryReps.length > 0 && trackedBills.size) {
     limit: 400,
   });
 }
+const repsWithUpdates = await updateBadges;
 
 function countyNameForCode(code = "") {
   const sourceCountyIds = {
@@ -677,6 +682,7 @@ function embedRepresentativeKey(rep = {}) {
                 {directoryReps.map((rep) => (
                   <RepresentativeCard
                     rep={rep}
+                    hasCommunityUpdates={repsWithUpdates.has(rep)}
                     trackedBills={trackedBills}
                     billSummaries={billSummaries}
                     embed={isEmbed}
@@ -856,6 +862,7 @@ function embedRepresentativeKey(rep = {}) {
                   {senateReps.map((rep) => (
                     <RepresentativeCard
                       rep={rep}
+                      hasCommunityUpdates={repsWithUpdates.has(rep)}
                       trackedBills={trackedBills}
                       billSummaries={billSummaries}
                       embed={isEmbed}
@@ -891,6 +898,7 @@ function embedRepresentativeKey(rep = {}) {
                   {houseReps.map((rep) => (
                     <RepresentativeCard
                       rep={rep}
+                      hasCommunityUpdates={repsWithUpdates.has(rep)}
                       trackedBills={trackedBills}
                       billSummaries={billSummaries}
                       embed={isEmbed}

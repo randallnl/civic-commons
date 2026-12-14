@@ -8,6 +8,7 @@ import PageHero from '../../components/PageHero.astro';
 import TopNav from '../../components/TopNav.astro';
 import SiteFooter from '../../components/SiteFooter.astro';
 import { getPeopleDirectory, parsePeopleFilters, peopleBodies, peopleSorts } from '../../lib/peopleDirectory.js';
+import { peopleWithCommunityUpdates } from '../../lib/communityUpdateBadges.js';
 import { getRepresentative } from '../../lib/repsApi';
 import { getBillSummaries } from '../../lib/billsApi';
 import { getTrackedBills } from '../../lib/trackedBills';
@@ -17,6 +18,11 @@ let directory = {people:[],total:0,page:1,pages:1,pageSize:24};
 let trackedBills = new Map(), billSummaries = new Map(), loadError = '';
 try { directory = await getPeopleDirectory(env.d1_db, filters); }
 catch(error) { console.error('Unable to load people directory',error); loadError='The people directory is temporarily unavailable. Please try again.'; }
+const updateBadges = peopleWithCommunityUpdates(env.d1_db, directory.people, person => ({
+  personId: person.id,
+  type: person.gcPersonid ? 'representative' : 'candidate',
+  key: person.gcPersonid || person.filerEntityNumber || person.slug,
+}));
 if(directory.people.some(p=>p.hasCurrentStateOffice)) {
   const [tracker,summaries] = await Promise.allSettled([getTrackedBills(),getBillSummaries()]);
   if(tracker.status==='fulfilled')trackedBills=tracker.value;
@@ -31,7 +37,7 @@ const people = await Promise.all(directory.people.map(async person => {
     district:rep.district||stateRole?.district||'',chamber:rep.chamber||(stateRole?.body==='senate'?'Senate':stateRole?.body==='house'?'House':''),
     is_free_state_aligned_2026:person.isFreeStateAligned_2026,is_tpaction_aligned_2026:person.isTpactionAligned_2026};
   if(person.profileVerifiedOn)Object.assign(canonical,{photo:safePublicUrl(person.photoUrl),email:person.email||'',phone:person.phone||''});
-  return {...person,rep:{...rep,...canonical}};
+  return {...person,hasCommunityUpdates:(await updateBadges).has(person),rep:{...rep,...canonical}};
 }));
 const countStart=directory.total?(directory.page-1)*directory.pageSize+1:0;
 const countEnd=countStart?countStart+people.length-1:0;
@@ -54,7 +60,7 @@ const counties=['Belknap','Carroll','Cheshire','Coos','Grafton','Hillsborough','
     </FilterBar>
   </PageHero>
   <section class="results-heading" id="people-results"><div><p class="eyebrow">People</p><h2>{directory.total ? `${countStart}–${countEnd} of ${directory.total}` : 'No matches'}</h2><p>Each person appears once, even when they have multiple roles.</p></div><a href="/my-state-rep">Find my legislators</a></section>
-  {loadError ? <p class="status-message" role="alert">{loadError}</p> : people.length ? <div class="rep-grid">{people.map(person => <RepresentativeCard rep={person.rep} personRoles={person.roleLabels} directoryLabel={[person.roles.some(r=>r.level==='state')&&'State',person.roles.some(r=>r.level==='local')&&'Local'].filter(Boolean).join(' + ')} showLegislativeDetails={person.hasCurrentStateOffice} showTestimonyAlignment={person.hasCurrentStateOffice&&Number(person.showAlignmentRating??1)!==0} trackedBills={trackedBills} billSummaries={billSummaries}/>)}</div> : <p class="status-message">No people matched these filters. Try a last name, choose “Current and past,” or <a href="/people">clear the filters</a>.</p>}
+  {loadError ? <p class="status-message" role="alert">{loadError}</p> : people.length ? <div class="rep-grid">{people.map(person => <RepresentativeCard rep={person.rep} personRoles={person.roleLabels} hasCommunityUpdates={person.hasCommunityUpdates} directoryLabel={[person.roles.some(r=>r.level==='state')&&'State',person.roles.some(r=>r.level==='local')&&'Local'].filter(Boolean).join(' + ')} showLegislativeDetails={person.hasCurrentStateOffice} showTestimonyAlignment={person.hasCurrentStateOffice&&Number(person.showAlignmentRating??1)!==0} trackedBills={trackedBills} billSummaries={billSummaries}/>)}</div> : <p class="status-message">No people matched these filters. Try a last name, choose “Current and past,” or <a href="/people">clear the filters</a>.</p>}
   {directory.pages > 1 && <nav class="pagination" aria-label="People pages">{directory.page > 1 && <a rel="prev" href={pageHref(directory.page-1)}>Previous</a>}<span>Page {directory.page} of {directory.pages}</span>{directory.page < directory.pages && <a rel="next" href={pageHref(directory.page+1)}>Next</a>}</nav>}
   <p class="directory-note">Local coverage starts with <a href="/communities/towns/Londonderry#local-government">Londonderry Town Council and School Board</a>. Past candidacies remain available through the role filters.</p>
 </main><SiteFooter/></body></html>

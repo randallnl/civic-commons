@@ -1,5 +1,6 @@
 ---
 import BillPositionSummary from "./BillPositionSummary.astro";
+import CommunityUpdatesBadge from "./CommunityUpdatesBadge.astro";
 import profileIcon from "../assets/profile icon.png";
 import { billDetailPath } from "../lib/billsApi";
 import { isFreeStater, isTpActionAligned } from "../lib/civicTags";
@@ -22,6 +23,7 @@ import {
 const {
   rep,
   personRoles = [],
+  hasCommunityUpdates = false,
   showLegislativeDetails = true,
   directoryLabel = "",
   trackedBills = new Map(),
@@ -322,6 +324,7 @@ const compactVotePreviews = voteHistory.slice(0, 2).map((preview) => {
                 TPAction Aligned
               </a>
             )}
+            {!embed && hasCommunityUpdates && <CommunityUpdatesBadge profileHref={profileHref} />}
           </div>
         </div>
         {showLegislativeDetails && showTestimonyAlignment && <a

@@ -1,0 +1,26 @@
+---
+import { MessageSquareText } from "@lucide/astro";
+const { profileHref } = Astro.props;
+---
+<a class="community-updates-badge" href={`${profileHref}#context-panel-submissions`}>
+  <MessageSquareText size={14} aria-hidden="true" />
+  Community updates
+</a>
+
+<style>
+  a.community-updates-badge {
+    align-items: center;
+    background: #ebf5fb;
+    border: 1px solid #b4d5e8;
+    border-radius: 999px;
+    color: #164b68;
+    display: inline-flex;
+    font-size: .8rem;
+    font-weight: 800;
+    gap: .32rem;
+    line-height: 1.2;
+    padding: 5px 9px;
+    text-decoration: none;
+  }
+  a.community-updates-badge:hover { background: #d9edf8; text-decoration: underline; }
+</style>
