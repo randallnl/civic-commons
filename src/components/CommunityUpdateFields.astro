@@ -1,0 +1,107 @@
+---
+const { idPrefix = "community", thoughtName = "comment", linkName = "linkUrl", linkLabel = "Link", thought = "", displayName = "", email = "", link = "", mentions = [], photoAccept = "image/*" } = Astro.props;
+---
+<div class="update-fields" data-update-fields>
+  <div class="mention-field" data-mention-field>
+    <label for={`${idPrefix}-thought`}>Your thought</label>
+    <textarea id={`${idPrefix}-thought`} name={thoughtName} rows="4" maxlength="5000" data-mention-textarea aria-describedby={`${idPrefix}-mention-help`} placeholder="Share a local observation, correction, article context, social post summary, or update.">{thought}</textarea>
+    <input class="mention-query-input" type="search" name="_mentionQuery" autocomplete="off" tabindex="-1" aria-hidden="true" hx-get="/api/mentions/people" hx-trigger="input changed delay:120ms" hx-target="next .mention-suggestions" />
+    <div class="mention-suggestions" data-mention-suggestions aria-live="polite"></div>
+    <div class="selected-mentions" data-selected-mentions aria-live="polite">
+      {mentions.map(({ id, name }) => <span class="selected-mention-chip" data-selected-person-id={id}>
+        <input type="hidden" name="taggedPersonIds" value={id} />
+        <span>@{name}</span><button type="button" data-remove-mention aria-label={`Remove ${name}`}>×</button>
+      </span>)}
+    </div>
+    <p class="mention-help" id={`${idPrefix}-mention-help`}>Type <strong>@</strong> plus a candidate or legislator name to tag them for moderation.</p>
+  </div>
+  <slot />
+  <div class="update-contact-fields">
+    <label>Name<input name="displayName" value={displayName} autocomplete="name" maxlength="160" placeholder="Community member" /></label>
+    <label>Email<input name="email" type="email" value={email} autocomplete="email" maxlength="254" placeholder="Used for moderation only" /></label>
+  </div>
+  <label>Photos<input name="photos" type="file" accept={photoAccept} multiple /><small>Select up to 8 images for moderation.</small></label>
+  <slot name="photos" />
+  <label>{linkLabel}<input name={linkName} value={link} type="url" maxlength="2048" placeholder="https://example.com/context" /><slot name="link-help" /></label>
+</div>
+
+<script>
+  for (const field of document.querySelectorAll<HTMLElement>("[data-mention-field]")) {
+    const textarea = field.querySelector<HTMLTextAreaElement>("[data-mention-textarea]");
+    const query = field.querySelector<HTMLInputElement>(".mention-query-input");
+    const suggestions = field.querySelector<HTMLElement>("[data-mention-suggestions]");
+    const selected = field.querySelector<HTMLElement>("[data-selected-mentions]");
+    if (!textarea || !query || !suggestions || !selected) continue;
+    const activeMention = () => {
+      const end = textarea.selectionStart ?? textarea.value.length;
+      const match = textarea.value.slice(0, end).match(/(^|\s)@([\p{L}][\p{L}\p{M}.'’ -]{0,60})$/u);
+      return match && { query: match[2].trim(), start: end - match[2].length - 1, end };
+    };
+    const clear = () => { query.value = ""; suggestions.replaceChildren(); };
+    const lookup = () => {
+      const mention = activeMention();
+      if (!mention || mention.query.length < 2) return clear();
+      if (query.value === mention.query) return;
+      suggestions.replaceChildren();
+      query.value = mention.query;
+      query.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+    for (const event of ["input", "keyup", "click"]) textarea.addEventListener(event, lookup);
+    suggestions.addEventListener("htmx:beforeSwap", (event) => {
+      const sent = (event as CustomEvent).detail?.requestConfig?.parameters?._mentionQuery;
+      if (!query.value || (sent && sent !== query.value)) event.preventDefault();
+    });
+    field.addEventListener("click", (event) => {
+      const target = event.target as Element;
+      const remove = target.closest("[data-remove-mention]");
+      if (remove) {
+        remove.closest(".selected-mention-chip")?.remove();
+        textarea.dispatchEvent(new Event("change", { bubbles:true }));
+        return;
+      }
+      const button = target.closest<HTMLElement>("[data-mention]");
+      const mention = activeMention();
+      if (!button || !mention || mention.query !== query.value || !button.dataset.mention || !button.dataset.personId) return;
+      const { personId, personName } = button.dataset;
+      const prior = [...selected.querySelectorAll<HTMLElement>("[data-selected-person-id]")];
+      if (!prior.some(chip => chip.dataset.selectedPersonId === personId)) {
+        if (prior.length >= 12) return;
+        const chip = document.createElement("span");
+        chip.className = "selected-mention-chip";
+        chip.dataset.selectedPersonId = personId;
+        const hidden = document.createElement("input");
+        hidden.type = "hidden"; hidden.name = "taggedPersonIds"; hidden.value = personId;
+        const label = document.createElement("span");
+        label.textContent = button.dataset.mention;
+        const removeButton = document.createElement("button");
+        removeButton.type = "button"; removeButton.dataset.removeMention = ""; removeButton.textContent = "×";
+        removeButton.setAttribute("aria-label", `Remove ${personName || "tagged person"}`);
+        chip.append(hidden, label, removeButton);
+        selected.append(chip);
+      }
+      textarea.setRangeText(`${button.dataset.mention} `, mention.start, mention.end, "end");
+      textarea.focus();
+      clear();
+      textarea.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+  }
+</script>
+
+<style>
+  .update-fields, .mention-field { display: grid; gap: .65rem; min-width: 0; }
+  .mention-field { position: relative; }
+  .update-fields label { font-weight: 800; display: grid; gap: .4rem; }
+  .update-fields :is(input, textarea):not([type=hidden], .mention-query-input) { width: 100%; border: 1px solid #aab6bf; border-radius: 8px; padding: .65rem .75rem; box-sizing: border-box; color: #20313e; background: #fff; font: inherit; }
+  .update-fields textarea { resize: vertical; }
+  .update-contact-fields { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: .75rem; }
+  .update-fields .mention-query-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; padding: 0; }
+  .mention-suggestions:empty, .selected-mentions:empty { display: none; }
+  .mention-help, .mention-field :global(.mention-empty), .update-fields small { margin: 0; font-size: .85rem; color: #485868; }
+  .mention-field :global(.mention-result-list) { display: grid; gap: .3rem; max-height: 14rem; overflow: auto; padding: .35rem; border: 1px solid #a4bdcc; border-radius: .5rem; }
+  .mention-field :global(.mention-suggestion) { display: grid; width: 100%; text-align: left; padding: .5rem; color: #153a50; background: #edf5fa; border: 1px solid transparent; border-radius: .4rem; cursor: pointer; }
+  .mention-field :global(.mention-suggestion:hover), .mention-field :global(.mention-suggestion:focus-visible) { border-color: #326f93; background: #deedf6; }
+  .selected-mentions { display: flex; flex-wrap: wrap; gap: .4rem; }
+  .selected-mentions :global(.selected-mention-chip) { display: inline-flex; align-items: center; gap: .3rem; border: 1px solid #acc5d3; border-radius: 999px; padding: .15rem .45rem; color: #24495d; background: #edf5fa; font-size: .83rem; }
+  .selected-mentions :global([data-remove-mention]) { padding: .1rem .4rem; color: inherit; background: transparent; border: 0; cursor: pointer; }
+  @media (max-width: 600px) { .update-contact-fields { grid-template-columns: 1fr; } }
+</style>

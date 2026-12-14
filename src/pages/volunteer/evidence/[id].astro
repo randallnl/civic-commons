@@ -6,9 +6,10 @@ import VolunteerNav from '../../../components/VolunteerNav.astro';
 import EvidenceRecord from '../../../components/EvidenceRecord.astro';
 import EvidenceSourceComparison from '../../../components/EvidenceSourceComparison.astro';
 import EvidenceDuplicateReview from '../../../components/EvidenceDuplicateReview.astro';
+import CommunityUpdateFields from '../../../components/CommunityUpdateFields.astro';
 import {currentAdminSession} from '../../../lib/adminAuth';
 import {canReviewLocalChanges} from '../../../lib/localChangeReview.js';
-import {getEvidence,evidenceReviewContext,correctionFields,evidenceStateLabel,evidenceRoleOptions,evidenceHistory,canWorkInTown,evidenceKinds,evidenceIssues,evidencePolicies,evidenceFreeStateThemes,actionStages} from '../../../lib/volunteerEvidence.js';
+import {getEvidence,evidenceReviewContext,correctionFields,evidenceStateLabel,evidenceRoleOptions,evidenceHistory,canWorkInTown,evidenceKinds,evidenceIssues,evidencePolicies,evidenceFreeStateThemes,budgetPolicyTags,evidencePhotoLimit,actionStages} from '../../../lib/volunteerEvidence.js';
 import {localToday,safePublicUrl} from '../../../lib/localDirectory.js';
 import {profilePhotoUrl} from '../../../lib/photos.js';
 import profileIcon from '../../../assets/profile icon.png';
@@ -18,10 +19,13 @@ const own=row.owner===session.email.toLowerCase(),reviewer=canReviewLocalChanges
 const reviewContext=reviewer?await evidenceReviewContext(env.d1_db,session,row.id):null;
 const roles=await evidenceRoleOptions(env.d1_db,row.person_id),history=await evidenceHistory(env.d1_db,session,row.id),d=row.draft;
 const files=(await env.d1_db.prepare('SELECT id,filename,content_type,size FROM volunteer_evidence_files WHERE evidence_id=? ORDER BY created_at,id').bind(row.id).all()).results;
-const config={id:row.id,version:row.version,published:Boolean(row.published)};
+const config={id:row.id,version:row.version,published:Boolean(row.published),photoLimit:evidencePhotoLimit};
 const today=localToday(),photo=profilePhotoUrl(safePublicUrl(row.photo_url))||profileIcon.src;
 const sourceLocations={recording:'Timestamp or range',comment:'Author and thread location',article:'Author and article section',document:'Page or agenda item'};
-const needsDetails=row.reviewFields.some(field=>['role','dates','account','stage','context'].includes(field));
+const needsDetails=row.reviewFields.some(field=>['role','dates','account','stage','context','location'].includes(field));
+const photoFiles=files.filter(file=>file.content_type.startsWith('image/')&&!d.attachments?.includes(file.id));
+const otherFiles=files.filter(file=>!d.photos?.includes(file.id));
+const legacyTags=Object.entries(evidenceFreeStateThemes).filter(([key])=>d.freeStateThemes?.includes(key)&&!Object.hasOwn(budgetPolicyTags,key));
 ---
 <Layout title={`Update: ${row.display_name}`} privatePage><VolunteerNav session={session}/>
 <header>
@@ -42,49 +46,50 @@ const needsDetails=row.reviewFields.some(field=>['role','dates','account','stage
 {row.published&&<details class="panel"><summary>Currently published version</summary><p>It remains live while a correction is drafted or reviewed.</p><EvidenceRecord entry={row.published} personName={row.display_name} communityName={row.community_name} publishedAt={row.published_at}/></details>}
 {editable?<form id="evidence-form" class="panel">
   <h2>{row.published?'Prepare a correction':'Add an update'}</h2>
-  <div class="grid">
-    <label>Title<input name="title" value={d.title} maxlength="300" required/></label>
-    <label>Event or publication date<input type="date" name="eventDate" value={d.eventDate} max={today} required/></label>
-  </div>
-  <label>What did this person say or do?
-    <textarea name="summary" rows="4" maxlength="5000" required>{d.summary}</textarea>
-    <span class="hint">Stick to what the source shows.</span>
-  </label>
-  <fieldset class="update-source">
+  <input type="hidden" name="format" value="community" />
+  <CommunityUpdateFields idPrefix="volunteer-update" thoughtName="summary" linkName="sourceUrl" thought={d.summary} displayName={d.displayName} email={d.email??session.email} link={d.sourceUrl} mentions={d.mentions} photoAccept="image/png,image/jpeg,image/webp">
+    <div slot="photos" id="selected-photos" class="source-fields">
+      <p class="hint">PNG, JPEG, or WebP, up to 5 MB each. Photos stay private until approved.</p>
+      {photoFiles.map(f=><label class="attachment"><input type="checkbox" name="selectedPhotos" value={f.id} checked={d.photos?.includes(f.id)}/><span>{f.filename} · <a href={`/api/evidence-files/${f.id}?inline=1`} target="_blank" rel="noopener">View image</a></span></label>)}
+    </div>
+  </CommunityUpdateFields>
+  <fieldset class="update-themes">
+    <legend>Free State policy tags: Taking over &amp; slashing budgets</legend>
+    <p class="hint">Optional. Select only what the update documents. These tags describe the update and don’t change anyone’s profile label.</p>
+    <div class="theme-options">
+      {Object.entries(budgetPolicyTags).map(([value,label])=><label class="attachment"><input type="checkbox" name="freeStateThemes" value={value} checked={d.freeStateThemes?.includes(value)}/><span>{label}</span></label>)}
+    </div>
+    {legacyTags.length>0&&<details><summary>Previously selected policy tags</summary>{legacyTags.map(([value,label])=><label class="attachment"><input type="checkbox" name="freeStateThemes" value={value} checked/><span>{label}</span></label>)}</details>}
+  </fieldset>
+  <details class="update-details" open={needsDetails}>
+    <summary>More details (source, dates, office, quote, and context)</summary>
+    <div class="source-fields">
+    <div class="grid">
+      <label>Title<input name="title" value={d.title} maxlength="300"/></label>
+      <label>Event or publication date<input type="date" name="eventDate" value={d.eventDate} max={today}/></label>
+    </div>
+    <fieldset class="update-source">
     <legend>Source</legend>
     <div class="source-fields">
       <div class="grid">
         <label>Source type<select name="kind">{Object.entries(evidenceKinds).map(([v,label])=><option value={v} selected={d.kind===v} data-location={sourceLocations[v]}>{label}</option>)}</select></label>
-        <label><span id="source-location-label">{sourceLocations[d.kind]||'Where in the source?'}</span><input name="sourceLocation" value={d.sourceLocation} maxlength="500" required/></label>
+        <label><span id="source-location-label">{sourceLocations[d.kind]||'Where in the source?'}</span><input name="sourceLocation" value={d.sourceLocation} maxlength="500"/></label>
       </div>
-      <label>Source link<input name="sourceUrl" type="url" value={d.sourceUrl} maxlength="2048" placeholder="https://…"/></label>
-      <p id="source-error" class="hint" role="alert" hidden></p>
       <details id="source-attachments" open={Boolean(files.length||d.reviewerNote||row.reviewFields.includes('source'))}>
         <summary>Add a screenshot, document, or private note</summary>
         <div class="source-fields">
-          <p class="hint">No link? Attach a file and tell the reviewer why the link is unavailable. You can attach up to five files, 5 MB each.</p>
-          {files.map(f=><label class="attachment"><input type="checkbox" name="attachments" value={f.id} checked={d.attachments?.includes(f.id)}/><span>{f.filename} · <a href={`/api/evidence-files/${f.id}`}>Download</a></span></label>)}
+          <p class="hint">Attach up to five supporting files, 5 MB each, or add a private note for reviewers.</p>
+          {otherFiles.map(f=><label class="attachment"><input type="checkbox" name="attachments" value={f.id} checked={d.attachments?.includes(f.id)}/><span>{f.filename} · <a href={`/api/evidence-files/${f.id}`}>Download</a></span></label>)}
           <label>Screenshot or PDF<input id="evidence-file" type="file" accept="image/png,image/jpeg,image/webp,application/pdf"/></label>
           <button type="button" class="secondary" id="upload-file">Attach file</button>
           <label>Private note for the reviewer<textarea name="reviewerNote" rows="2" maxlength="2000">{d.reviewerNote}</textarea></label>
         </div>
       </details>
     </div>
-  </fieldset>
-  <details class="update-details" open={Boolean(d.freeStateThemes?.length||row.reviewFields.includes('freeStateThemes'))}>
-    <summary>Free State policy themes (optional)</summary>
-    <fieldset class="update-themes">
-      <legend class="theme-legend">Themes documented by this source</legend>
-      <p class="hint">Select only what this update documents. These tags do not establish affiliation or change the person’s profile label.</p>
-      {Object.entries(evidenceFreeStateThemes).map(([value,label])=><label class="attachment"><input type="checkbox" name="freeStateThemes" value={value} checked={d.freeStateThemes?.includes(value)}/><span>{label}</span></label>)}
     </fieldset>
-  </details>
-  <details class="update-details" open={needsDetails}>
-    <summary>More details (office, quote, topics, and context)</summary>
-    <div class="source-fields">
       <label>Office, term, or election<select name="roleKey">{roles.map(r=><option value={r.key} selected={d.roleKey===r.key}>{r.label}</option>)}</select></label>
       <div class="grid">
-        <label>Source checked on<input type="date" name="capturedOn" value={d.capturedOn||today} max={today} required/></label>
+        <label>Source checked on<input type="date" name="capturedOn" value={d.capturedOn||today} max={today}/></label>
         <label>Action status<select name="stage">{Object.entries(actionStages).map(([v,label])=><option value={v} selected={d.stage===v}>{label}</option>)}</select></label>
       </div>
       <label>Exact quotation<textarea name="quote" rows="3" maxlength="3000">{d.quote}</textarea></label>
@@ -97,7 +102,7 @@ const needsDetails=row.reviewFields.some(field=>['role','dates','account','stage
       <p class="hint"><a href={`/communities/towns/${encodeURIComponent(row.community_name)}/decisions`} target="_blank" rel="noopener">Find a published decision</a> · <a href="/volunteer/meeting-decisions" target="_blank" rel="noopener">Record a meeting decision</a></p>
     </div>
   </details>
-  <div class="actions"><button type="submit">Preview update</button><button type="button" class="secondary" id="save-draft">Save draft</button></div>
+  <div class="actions"><button type="submit">Submit for Review</button><button type="button" class="secondary" id="preview-evidence">Preview update</button><button type="button" class="secondary" id="save-draft">Save draft</button></div>
 </form>:reviewer&&!own?<EvidenceSourceComparison row={row} files={files}/>:<section class="panel"><h2>Submitted update</h2><EvidenceRecord entry={d} personName={row.display_name} communityName={row.community_name}/>{d.reviewerNote&&<p class="note"><strong>Private reviewer note:</strong> {d.reviewerNote}</p>}{own&&!allowed&&<p class="notice">Your town assignment is inactive. Your saved work remains available; contact your coordinator to resume contributions.</p>}</section>}
 <section id="entry-preview" class="panel" hidden><h2>Check your update</h2><p>This preview is private. A reviewer checks the sources before publication.</p><iframe id="preview-frame" title="Public update preview"></iframe><div class="actions"><button type="button" id="submit-evidence">Submit for review</button><button type="button" class="secondary" id="keep-editing">Keep editing</button></div></section>
 {reviewContext&&<EvidenceDuplicateReview row={row} context={reviewContext} canDecide={!own&&(row.status==='pending'||Boolean(row.duplicate_of))}/>}
@@ -109,28 +114,49 @@ const needsDetails=row.reviewFields.some(field=>['role','dates','account','stage
 <script>
 import {evidenceAction} from '../../../lib/volunteerEvidenceClient.js';
 const config=JSON.parse(document.getElementById('evidence-config').textContent),status=document.getElementById('evidence-status'),form=document.getElementById('evidence-form') as HTMLFormElement,preview=document.getElementById('entry-preview');let version=config.version,busy=false,dirty=false;
-const sourceError=document.getElementById('source-error'),sourceAttachments=document.getElementById('source-attachments') as HTMLDetailsElement;
-function fields(){const d=new FormData(form);return {...Object.fromEntries([...d].filter(([k])=>k!=='attachments'&&k!=='freeStateThemes')),decisionId:Number(d.get('decisionId'))||null,attachments:d.getAll('attachments'),freeStateThemes:d.getAll('freeStateThemes')};}
-function checkSource(){
- const d=new FormData(form);
- if(String(d.get('sourceUrl')||'').trim())return true;
- const hasAttachment=d.getAll('attachments').length>0;
- if(hasAttachment&&String(d.get('reviewerNote')||'').trim())return true;
- sourceAttachments.open=true;
- sourceError.hidden=false;
- sourceError.textContent=hasAttachment?'Explain why the source link is unavailable.':'Add a source link, or attach a screenshot or PDF.';
- (hasAttachment?form.querySelector<HTMLTextAreaElement>('[name="reviewerNote"]'):document.getElementById('evidence-file')).focus();
- return false;
+const photoInput=form?.elements.namedItem('photos') as HTMLInputElement;
+function fields(){
+ const d=new FormData(form), separate=new Set(['attachments','freeStateThemes','taggedPersonIds','photos','selectedPhotos','_mentionQuery']);
+ return {...Object.fromEntries([...d].filter(([key])=>!separate.has(key))),decisionId:Number(d.get('decisionId'))||null,attachments:d.getAll('attachments'),freeStateThemes:d.getAll('freeStateThemes'),taggedPersonIds:d.getAll('taggedPersonIds').map(Number),photos:d.getAll('selectedPhotos')};
 }
 async function run(fn){if(busy)return;busy=true;document.querySelectorAll<HTMLButtonElement>('button').forEach(b=>b.disabled=true);status.textContent='Saving…';try{await fn();}catch(e){status.textContent=e.message;}finally{busy=false;document.querySelectorAll<HTMLButtonElement>('button').forEach(b=>b.disabled=false);}}
-async function save(){const row=await evidenceAction('save',{id:config.id,version,draft:fields()});version=row.version;dirty=false;return row;}
-form?.addEventListener('input',()=>{dirty=true;preview.hidden=true;sourceError.hidden=true;sourceError.textContent='';});window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue='';}});
+async function saveFields(){const row=await evidenceAction('save',{id:config.id,version,draft:fields()});version=row.version;dirty=false;return row;}
+async function upload(file:File,photo=false){
+ const url=new URL('/api/admin/volunteer-evidence-file',location.origin);
+ url.search=new URLSearchParams({id:String(config.id),version:String(version),filename:file.name,...(photo?{photo:'1'}:{})}).toString();
+ const response=await fetch(url,{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:file});
+ if(response.redirected)throw new Error('Sign in again before uploading.');
+ const attachment=await response.json();if(!response.ok)throw new Error(attachment.error);return attachment;
+}
+function appendPhoto(attachment){
+ const label=document.createElement('label');label.className='attachment';
+ const check=document.createElement('input');check.type='checkbox';check.name='selectedPhotos';check.value=attachment.id;check.checked=true;
+ const name=document.createElement('span');name.textContent=attachment.filename;
+ label.append(check,name);document.getElementById('selected-photos').append(label);
+}
+async function save(){
+ const files=Array.from(photoInput?.files||[]);
+ if(files.length+fields().photos.length>config.photoLimit)throw new Error(`Select up to ${config.photoLimit} photos.`);
+ if(files.some(file=>file.size>5*1024*1024))throw new Error('Choose photos no larger than 5 MB each.');
+ let row=await saveFields();
+ if(!files.length)return row;
+ let uploaded=0;
+ try{
+   for(const file of files){status.textContent=`Uploading photo ${uploaded+1} of ${files.length}…`;appendPhoto(await upload(file,true));uploaded++;dirty=true;}
+ }finally{
+   if(uploaded){photoInput.value='';row=await saveFields();}
+ }
+ return row;
+}
+for(const event of ['input','change'])form?.addEventListener(event,()=>{dirty=true;preview.hidden=true;});
+window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue='';}});
 form?.addEventListener('invalid',e=>{const details=(e.target as HTMLElement).closest('details');if(details)details.open=true;},true);
 document.getElementById('save-draft')?.addEventListener('click',()=>run(async()=>{await save();status.textContent=config.published?'Draft saved. The published version is unchanged.':'Draft saved. Nothing has been published.';}));
-form?.addEventListener('submit',e=>{e.preventDefault();if(!checkSource())return;run(async()=>{const row=await save(),frame=document.getElementById('preview-frame') as HTMLIFrameElement;frame.src=`/volunteer/evidence/${config.id}/preview?version=${row.version}`;preview.hidden=false;status.textContent='Preview ready. Check the source and submit when ready.';preview.scrollIntoView({block:'start',behavior:'smooth'});});});
+form?.addEventListener('submit',e=>{e.preventDefault();run(async()=>{await save();await evidenceAction('submit',{id:config.id,version});location.reload();});});
+document.getElementById('preview-evidence')?.addEventListener('click',()=>{if(!form.reportValidity())return;run(async()=>{const row=await save(),frame=document.getElementById('preview-frame') as HTMLIFrameElement;frame.src=`/volunteer/evidence/${config.id}/preview?version=${row.version}`;preview.hidden=false;status.textContent='Preview ready. Check the update and submit when ready.';preview.scrollIntoView({block:'start',behavior:'smooth'});});});
 document.getElementById('keep-editing')?.addEventListener('click',()=>{preview.hidden=true;form.scrollIntoView({block:'start'});});
 document.getElementById('submit-evidence')?.addEventListener('click',()=>run(async()=>{await evidenceAction('submit',{id:config.id,version});location.reload();}));
-document.getElementById('upload-file')?.addEventListener('click',()=>run(async()=>{const file=(document.getElementById('evidence-file') as HTMLInputElement).files[0];if(!file)throw new Error('Choose a screenshot or document.');if(file.size>5*1024*1024)throw new Error('Choose a file no larger than 5 MB.');if(fields().attachments.length>=5)throw new Error('Select no more than five supporting files.');const saved=await save();const url=new URL('/api/admin/volunteer-evidence-file',location.origin);url.search=new URLSearchParams({id:String(config.id),version:String(version),filename:file.name}).toString();const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:file});if(r.redirected)throw new Error('Sign in again before uploading.');const attachment=await r.json();if(!r.ok)throw new Error(attachment.error);const row=await evidenceAction('save',{id:config.id,version,draft:{...saved.draft,attachments:[...saved.draft.attachments,attachment.id]}});version=row.version;location.reload();}));
+document.getElementById('upload-file')?.addEventListener('click',()=>run(async()=>{const file=(document.getElementById('evidence-file') as HTMLInputElement).files[0];if(!file)throw new Error('Choose a screenshot or document.');if(file.size>5*1024*1024)throw new Error('Choose a file no larger than 5 MB.');if(fields().attachments.length>=5)throw new Error('Select no more than five supporting files.');const saved=await save(),attachment=await upload(file);const row=await evidenceAction('save',{id:config.id,version,draft:{...saved.draft,attachments:[...saved.draft.attachments,attachment.id]}});version=row.version;location.reload();}));
 for(const [id,action] of [['review-form','review'],['help-form','help']]){const f=document.getElementById(id) as HTMLFormElement;f?.addEventListener('submit',e=>{e.preventDefault();run(async()=>{if(dirty)throw new Error('Save your draft before requesting help.');await evidenceAction(action,{id:config.id,version,...Object.fromEntries(new FormData(f)),...(action==='help'?{answer:f.dataset.answer==='true'}:{fields:new FormData(f).getAll('fields')})});location.reload();});});}
 const reviewForm=document.getElementById('review-form') as HTMLFormElement;
 if(reviewForm){const decision=reviewForm.elements.namedItem('decision') as HTMLSelectElement,note=reviewForm.elements.namedItem('note') as HTMLTextAreaElement,fields=document.getElementById('correction-fields') as HTMLFieldSetElement;const update=()=>{fields.hidden=decision.value!=='needs_changes';fields.disabled=fields.hidden;note.required=decision.value!=='published';note.minLength=note.required?5:0;document.getElementById('review-note-label').textContent=decision.value==='published'?'Reviewer note (optional)':decision.value==='needs_changes'?'Explain the correction and how to resolve it':'Explain why this cannot be accepted';};decision.addEventListener('change',update);update();}
@@ -158,7 +184,7 @@ if(portrait){
 .source-fields p,.update-themes p{margin:0}
 .update-details{border-top:1px solid #ccd5dc}
 .update-themes{display:grid;gap:8px}
-#source-error{color:#8a251c}
+.theme-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:.35rem 1rem}
 .correction-field{display:flex!important;align-items:center;gap:10px!important;font-weight:500!important}
 .correction-field input{width:auto!important}
 #evidence-status:not(:empty){position:sticky;top:8px;z-index:2;border:1px solid #aab6bf}

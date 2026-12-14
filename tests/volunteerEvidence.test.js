@@ -7,6 +7,7 @@ import {evidenceFileResponse,uploadEvidenceFile,boundedFileBytes,evidenceFileTyp
 import {createEvidenceHandlers} from '../src/lib/volunteerEvidenceHttp.js';
 import {localRoleMergeStatements} from '../src/lib/localGovernment.js';
 import {listVolunteerActivity} from '../src/lib/adminVolunteerActivity.js';
+import {budgetPolicyTags} from '../src/lib/volunteerEvidence.js';
 const author={email:'volunteer@example.test',role:'volunteer'},other={email:'other@example.test',role:'volunteer'},admin={email:'reviewer@example.test',role:'super_admin'};
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 function fixture(t,{applyTownDefaults=true,applyReviewWorkspace=true}={}){const sql=new DatabaseSync(':memory:');t.after(()=>sql.close());sql.exec('PRAGMA foreign_keys=ON');sql.exec(read('migrations/0003_unified_people.sql').split('-- Current legislators become people first')[0]);sql.exec('ALTER TABLE d1_people ADD COLUMN name_aliases TEXT');for(const f of ['0045_add_person_profile_bio','0048_local_government_roles','0049_local_directory_metadata','0051_local_change_review','0052_local_meeting_decisions','0053_volunteer_workspace'])sql.exec(read(`migrations/${f}.sql`));sql.exec("CREATE TABLE volunteer_reviewers(email TEXT PRIMARY KEY,name TEXT,status TEXT,role TEXT)");sql.exec(read('migrations/0054_volunteer_town_evidence.sql'));sql.exec(read('migrations/0055_source_watch.sql'));sql.exec(read('migrations/0056_source_evidence_handoff.sql'));if(applyTownDefaults)sql.exec(read('migrations/0057_town_assignment_defaults.sql'));if(applyReviewWorkspace)sql.exec(read('migrations/0058_evidence_review_workspace.sql'));
@@ -19,6 +20,38 @@ async function membership(db,who=author){return assignVolunteer(db,admin,{commun
 async function draft(db,who=author){await membership(db,who);return createEvidence(db,who,{communityId:1,personId:1,requestKey:crypto.randomUUID()});}
 const complete={kind:'recording',roleKey:'local-office:1',title:'Recorded proposal',eventDate:'2026-11-09',capturedOn:'2026-11-30',sourceUrl:'https://example.test/meeting',sourceLocation:'00:42:15',summary:'The member proposed changing the service budget.',quote:'A quoted passage.',stage:'proposed',issue:'libraries',policy:'funding',context:'Potential effect requires further evidence.',reviewerNote:'Private context for reviewer',decisionId:null,attachments:[]};
 async function pending(db,who=author){let e=await draft(db,who);e=await saveEvidence(db,who,{id:e.id,version:e.version,draft:complete});return submitEvidence(db,who,{id:e.id,version:e.version});}
+
+test('community-style drafts can submit a thought with policy tags and canonical mentions, without publishing email',async t=>{
+ const {db}=fixture(t);let e=await draft(db);
+ const tags=Object.keys(budgetPolicyTags);
+ assert.equal(tags.length,9);
+ const input={format:'community',summary:'A local update about the budget.',displayName:'A neighbor',email:'private@example.test',taggedPersonIds:[2,2],freeStateThemes:tags};
+ await assert.rejects(saveEvidence(db,author,{id:e.id,version:e.version,draft:{...input,taggedPersonIds:[999]}}),/tagged people could not be found/);
+ e=await saveEvidence(db,author,{id:e.id,version:e.version,draft:input});
+ assert.deepEqual(e.draft.mentions,[{id:2,name:'State Person',slug:'state-person'}]);
+ e=await submitEvidence(db,author,{id:e.id,version:e.version});
+ assert.equal((await publishedEvidence(db,{personId:1})).length,0);
+ e=await reviewEvidence(db,admin,{id:e.id,version:e.version,decision:'published'});
+ assert.equal(e.published.displayName,'A neighbor');assert.equal(e.published.email,undefined);
+ assert.deepEqual(e.published.freeStateThemes,tags);
+ assert.deepEqual(e.published.mentions,e.draft.mentions);
+});
+
+test('community photo-only updates accept up to eight verified images that stay private until approved',async t=>{
+ const {db,bucket}=fixture(t);let e=await draft(db),photos=[];
+ const png=new Uint8Array([137,80,78,71,13,10,26,10,0]);
+ await assert.rejects(uploadEvidenceFile(db,bucket,author,{id:e.id,version:e.version,photo:true,filename:'source.pdf',bytes:new TextEncoder().encode('%PDF-')}),/PNG, JPEG, or WebP/);
+ for(let i=0;i<8;i++)photos.push((await uploadEvidenceFile(db,bucket,author,{id:e.id,version:e.version,photo:true,filename:`photo-${i}.png`,bytes:png})).id);
+ await assert.rejects(saveEvidence(db,author,{id:e.id,version:e.version,draft:{format:'community',photos:[...photos,crypto.randomUUID()]}}),{status:400});
+ await assert.rejects(saveEvidence(db,author,{id:e.id,version:e.version,draft:{format:'community',photos:[crypto.randomUUID()]}}),/does not belong/);
+ e=await saveEvidence(db,author,{id:e.id,version:e.version,draft:{format:'community',photos}});
+ e=await submitEvidence(db,author,{id:e.id,version:e.version});
+ assert.equal((await evidenceFileResponse(db,bucket,null,photos[0],{inline:true})).status,404);
+ assert.equal((await evidenceFileResponse(db,bucket,admin,photos[0],{inline:true})).status,200);
+ e=await reviewEvidence(db,admin,{id:e.id,version:e.version,decision:'published'});
+ assert.equal(e.published.photos.length,8);
+ assert.match((await evidenceFileResponse(db,bucket,null,photos[0],{inline:true})).headers.get('Content-Disposition'),/^inline/);
+});
 
 test('an update reads the portrait from its canonical person without changing the draft',async t=>{
  const {db,sql}=fixture(t),initial=await draft(db);
