@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { newestWorkspaceEntries, publicWorkspaceReviewEntry, workspaceHref, workspaceReviewEntries, workspaceView } from "../src/lib/sharedWorkspace.js";
+import { newestWorkspaceEntries, pendingCommunityReviewEntries, publicWorkspaceReviewEntry, volunteerWorkspaceReviewEntry, workspaceHref, workspaceReviewEntries, workspaceView } from "../src/lib/sharedWorkspace.js";
 
 test("workspace views are shared without granting access to hidden sections", () => {
   const contributor = { canContribute: true, canReview: false };
@@ -56,6 +56,21 @@ test("public queue cards show bounded excerpts and link to the existing editor w
   assert.equal(row.excerpt.length,501);
   assert.equal(row.editHref,"/admin/moderation#community-update-28-edit");
   assert.equal(row.email,undefined);
+});
+
+test("volunteer and public submissions share a community queue without conflating matching IDs", () => {
+  const publicUpdate = {id:15,entityName:"Public post",createdAt:"2026-12-13"};
+  const volunteer = {id:15,display_name:"Volunteer post",status:"pending",owner:"other@example.test",updated_at:"2026-12-14"};
+  const cards = pendingCommunityReviewEntries({
+    updates:[volunteer,{...volunteer,id:16,owner:"reviewer@example.test"}],publicUpdates:[publicUpdate],
+  }, "reviewer@example.test");
+  assert.deepEqual(cards.map(card => [card.type,card.submissionSource,card.title]), [
+    ["Community update","Volunteer submission","Volunteer post"],
+    ["Community update","Public submission","Public post"],
+  ]);
+  assert.notEqual(cards[0].editHref,cards[1].editHref);
+  assert.equal(publicWorkspaceReviewEntry(publicUpdate,true).editHref,"/admin/moderation?publishedUpdate=15#community-update-15-edit");
+  assert.equal(volunteerWorkspaceReviewEntry(volunteer,"other@example.test",true).editHref,"");
 });
 
 test("shared lists are bounded and leave their inputs unchanged", () => {

@@ -8,8 +8,8 @@ import {volunteerTowns,townCoverage,listEvidence,listPublishedEvidenceForReview,
 import {canSubmitLocalChanges,canReviewLocalChanges,changeStatusLabels,listLocalChanges} from '../lib/localChangeReview.js';
 import {listDecisionSubmissions} from '../lib/meetingDecisions.js';
 import {listMyWorkspaceTasks,taskLabels,taskStates} from '../lib/volunteerWorkspace.js';
-import {newestWorkspaceEntries,publicWorkspaceReviewEntry,volunteerWorkspaceReviewEntry,workspaceHref,workspaceReviewEntries,workspaceView} from '../lib/sharedWorkspace.js';
-import {getPendingCommunityUpdates} from '../lib/communityUpdates.js';
+import {newestWorkspaceEntries,pendingCommunityReviewEntries,publicWorkspaceReviewEntry,volunteerWorkspaceReviewEntry,workspaceHref,workspaceReviewEntries,workspaceView} from '../lib/sharedWorkspace.js';
+import {getPendingCommunityUpdates,getPublishedCommunityUpdatesForReview} from '../lib/communityUpdates.js';
 import {safePublicUrl} from '../lib/localDirectory.js';
 import {reviewerRoleLabel} from '../lib/volunteerReviewers.js';
 import profileIcon from '../assets/profile icon.png';
@@ -23,14 +23,19 @@ const canReview=canReviewLocal||canModerate;
 const canUseData=canEditOrganizations(session)||canUploadAssets(session)||canUseSourceDataTools(session);
 const view=workspaceView(params.get('view'),{canContribute,canReview});
 const db=env.d1_db;
-let towns=[],coverage=null,work=[],reviewItems=[],publicReviewItems=[],error='';
-const showPublished=view==='review'&&canReviewLocal&&params.get('queue')==='published';
-const publishedQuery=(params.get('q')||'').trim().slice(0,120),cursor=Number(params.get('before'));
-let publishedItems=[],publishedNext=0;
-function publishedHref({query='',before=0}={}){
+let towns=[],coverage=null,work=[],reviewItems=[],communityReviewItems=[],error='';
+const showPublished=view==='review'&&params.get('queue')==='published';
+const publishedQuery=(params.get('q')||'').trim().slice(0,120);
+function pageCursor(key){
+  const cursor=Number(params.get(key));
+  return Number.isSafeInteger(cursor)&&cursor>=-1?cursor:0;
+}
+let publishedItems=[],volunteerNext=0,publicNext=0;
+function publishedHref({query='',before=0,publicBefore=0}={}){
   const link=new URLSearchParams({view:'review',queue:'published'});
   if(query)link.set('q',query);
   if(before)link.set('before',String(before));
+  if(publicBefore)link.set('publicBefore',String(publicBefore));
   return `/workspace?${link}`;
 }
 
@@ -64,9 +69,18 @@ if(view==='work'){
   ]);
 }
 if(showPublished){
-  const published=await readOr(()=>listPublishedEvidenceForReview(db,session,{query:publishedQuery,before:Number.isSafeInteger(cursor)&&cursor>0?cursor:0}),{rows:[],nextCursor:0});
-  publishedItems=published.rows.map(row=>volunteerWorkspaceReviewEntry(row,session.email,true));
-  publishedNext=published.nextCursor;
+  const before=pageCursor('before'), publicBefore=pageCursor('publicBefore');
+  const empty={rows:[],nextCursor:0};
+  const [volunteer,community]=await Promise.all([
+    canReviewLocal&&before!==-1?readOr(()=>listPublishedEvidenceForReview(db,session,{query:publishedQuery,before}),empty):empty,
+    canModerate&&publicBefore!==-1?readOr(()=>getPublishedCommunityUpdatesForReview({query:publishedQuery,before:publicBefore}),empty):empty,
+  ]);
+  publishedItems=newestWorkspaceEntries([
+    ...volunteer.rows.map(row=>volunteerWorkspaceReviewEntry(row,session.email,true)),
+    ...community.rows.map(row=>publicWorkspaceReviewEntry(row,true)),
+  ],48);
+  volunteerNext=volunteer.nextCursor;
+  publicNext=community.nextCursor;
 }else if(view==='review'){
   const [updates,profiles,meetings,publicUpdates]=await Promise.all([
     canReviewLocal?readOr(()=>listEvidence(db,session,{queue:true,excludeOwn:true}),[]):[],
@@ -74,8 +88,8 @@ if(showPublished){
     canReviewLocal?readOr(()=>listDecisionSubmissions(db,session,{queue:true,status:'pending'}),{rows:[]}):{rows:[]},
     canModerate?readOr(()=>getPendingCommunityUpdates({limit:12}),[]):[],
   ]);
-  reviewItems=workspaceReviewEntries({updates,profiles:profiles.rows,meetings:meetings.rows},session.email);
-  publicReviewItems=publicUpdates.map(publicWorkspaceReviewEntry);
+  reviewItems=workspaceReviewEntries({profiles:profiles.rows,meetings:meetings.rows},session.email);
+  communityReviewItems=pendingCommunityReviewEntries({updates,publicUpdates},session.email);
 }
 const showAll=params.get('coverage')==='all'||(canReviewLocal&&!params.has('coverage'));
 const people=coverage?.people.filter(p=>showAll||p.mine)||[];
@@ -122,32 +136,30 @@ const tabs=[['overview','Overview'],...(canContribute?[['town','Town coverage'],
   <p><a href="/volunteer/evidence">All person updates</a> · <a href="/volunteer/local-government?tab=mine">All profile tasks</a> · <a href="/volunteer/meeting-decisions#my-submissions">All meeting submissions</a></p>
 </section>}
 {view==='review'&&<section><h2>Review inbox</h2>
-  {canReviewLocal&&<nav class="workspace-tabs" aria-label="Update status">
+  <nav class="workspace-tabs" aria-label="Update status">
     <a href={workspaceHref('review')} aria-current={!showPublished?'page':undefined}>Pending</a>
-    <a href={publishedHref()} aria-current={showPublished?'page':undefined}>Published volunteer updates</a>
-  </nav>}
+    <a href={publishedHref()} aria-current={showPublished?'page':undefined}>Published community updates</a>
+  </nav>
   {showPublished?<section>
-    <h3>Published volunteer updates</h3>
+    <h3>Published community updates</h3>
     <p>Find approved updates and edit the version currently visible on the site.</p>
     <form method="get" action="/workspace" class="filters">
       <input type="hidden" name="view" value="review"/><input type="hidden" name="queue" value="published"/>
-      <label>Search by person, town, or update text<input type="search" name="q" value={publishedQuery} maxlength="120"/></label>
+      <label>Search by subject or update text<input type="search" name="q" value={publishedQuery} maxlength="120"/></label>
       <button>Search</button>{publishedQuery&&<a href={publishedHref()}>Clear search</a>}
     </form>
-    {publishedItems.length?<div>{publishedItems.map(item=><WorkspaceReviewCard item={item}/>)}</div>:<p class="empty">No published volunteer updates match.</p>}
-    {publishedNext>0&&<p><a href={publishedHref({query:publishedQuery,before:publishedNext})}>Older published updates</a></p>}
+    {publishedItems.length?<div>{publishedItems.map(item=><WorkspaceReviewCard item={item}/>)}</div>:<p class="empty">No published community updates match.</p>}
+    {(volunteerNext>0||publicNext>0)&&<p><a href={publishedHref({query:publishedQuery,before:volunteerNext||-1,publicBefore:publicNext||-1})}>More published updates</a></p>}
   </section>:<>
-  {canModerate&&canReviewLocal&&<nav class="actions" aria-label="Review queues"><a href="#volunteer-review">Volunteer submissions</a><a href="#public-review">Public community updates</a></nav>}
+  <h3 id="community-review">Community updates</h3>
+  <p>Includes updates submitted by volunteers and the public. You’ll only see submissions your role can review.</p>
+  {communityReviewItems.length?<div>{communityReviewItems.map(item=><WorkspaceReviewCard item={item}/>)}</div>:<p class="empty">No pending community updates to show.</p>}
+  {canReviewLocal&&<p><a href="/volunteer/evidence?queue=1">More volunteer-submitted updates and help requests</a></p>}
+  {canModerate&&<p><a href="/admin/moderation#community-updates">Full moderation queue</a></p>}
   {canReviewLocal&&<>
-    <h3 id="volunteer-review">Volunteer submissions</h3>
-    <p>Pending person updates, profile or role changes, and meeting decisions. Your own submissions stay in My work for another reviewer.</p>
-    {reviewItems.length?<div>{reviewItems.map(item=><WorkspaceReviewCard item={item}/>)}</div>:<p class="empty">No volunteer submissions available for your review.</p>}
-    <p><a href="/volunteer/evidence?queue=1">All person updates and help requests</a> · <a href="/admin/local-changes">All profile changes</a> · <a href="/volunteer/meeting-reviews">All meeting submissions</a></p>
-  </>}
-  {canModerate&&<>
-    <h3 id="public-review">Public community updates</h3>
-    {publicReviewItems.length?<div>{publicReviewItems.map(item=><WorkspaceReviewCard item={item}/>)}</div>:<p class="empty">No pending public community updates to show.</p>}
-    <p><a href="/admin/moderation#community-updates">Open the full moderation queue</a> for additional updates and other public submissions.</p>
+    <h3 id="other-review">Profile changes and meeting decisions</h3>
+    {reviewItems.length?<div>{reviewItems.map(item=><WorkspaceReviewCard item={item}/>)}</div>:<p class="empty">No profile changes or meeting decisions to review.</p>}
+    <p><a href="/admin/local-changes">All profile changes</a> · <a href="/volunteer/meeting-reviews">All meeting submissions</a></p>
   </>}
   </>}
 </section>}

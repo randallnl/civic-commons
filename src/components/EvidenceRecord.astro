@@ -2,30 +2,41 @@
 import {evidenceKinds,evidenceIssues,evidencePolicies,actionStages} from '../lib/volunteerEvidence.js';
 import {safePublicUrl,localDateLabel} from '../lib/localDirectory.js';
 import EvidenceFreeStateThemes from './EvidenceFreeStateThemes.astro';
-const {entry,personName='',communityName='',publishedAt='',communityFeedId=''}=Astro.props;
+const {entry,personName='',communityName='',publishedAt='',communityFeedId='',profileSlug=''}=Astro.props;
 const simple=entry.format==='community';
 const photoIds=entry.photos||[];
-const showSources=!simple||entry.sourceUrl||entry.sourceLocation||entry.attachments?.length||entry.capturedOn||entry.context||entry.decisionId;
+const inFeed=Boolean(communityFeedId);
+const source=safePublicUrl(entry.sourceUrl);
+const showSources=inFeed
+  ? entry.sourceLocation||entry.attachments?.length||entry.capturedOn||entry.context||entry.decisionId
+  : !simple||entry.sourceUrl||entry.sourceLocation||entry.attachments?.length||entry.capturedOn||entry.context||entry.decisionId;
+const publishedDate=(publishedAt||'').slice(0,10);
+const normalize=text=>String(text||'').toLowerCase().replace(/\s+/g,' ').trim();
+const title=inFeed?(entry.title&&normalize(entry.title)!==normalize(entry.summary)?entry.title:''):(entry.title||(simple?'Community update':'Untitled update'));
+const topics=[evidenceIssues[entry.issue],evidencePolicies[entry.policy]].filter(Boolean).join(' · ');
+const context=[!inFeed&&personName,(!simple||entry.roleKey!=='unknown')&&(entry.roleLabel||(!inFeed&&'Office or term not established'))].filter(Boolean).join(' · ');
+const metadata=[!inFeed&&simple&&(entry.displayName||'Community member'),entry.eventDate&&(!inFeed||entry.eventDate!==publishedDate)&&localDateLabel(entry.eventDate),!simple&&evidenceKinds[entry.kind],(!simple||entry.stage!=='unknown')&&actionStages[entry.stage]].filter(Boolean).join(' · ');
+const mentions=(entry.mentions||[]).filter(person=>!inFeed||!profileSlug||person.slug!==profileSlug);
 ---
 <article id={communityFeedId||undefined} class:list={['evidence-record',communityFeedId&&'evidence-record-in-feed']}>
- {communityFeedId&&<header class="evidence-feed-head">
-   <span class="evidence-feed-badge">Volunteer update</span>
-   <time datetime={publishedAt.slice(0,10)}>{localDateLabel(publishedAt.slice(0,10))}</time>
+ {inFeed&&<header class="evidence-feed-head">
+   <strong>{entry.displayName||'Community volunteer'}</strong>
+   {publishedDate&&<time datetime={publishedDate}>{localDateLabel(publishedDate)}</time>}
    <a href={`#${communityFeedId}`}>Link to update</a>
  </header>}
- <p class="context">{[personName,(!simple||entry.roleKey!=='unknown')&&(entry.roleLabel||'Office or term not established')].filter(Boolean).join(' · ')}</p>
- <h3>{entry.title||(simple?'Community update':'Untitled update')}</h3>
- <p class="context">{[simple&&(entry.displayName||'Community member'),entry.eventDate&&localDateLabel(entry.eventDate),!simple&&evidenceKinds[entry.kind],(!simple||entry.stage!=='unknown')&&actionStages[entry.stage]].filter(Boolean).join(' · ')}</p>
+ {context&&<p class="context">{context}</p>}
+ {title&&<h3>{title}</h3>}
+ {metadata&&<p class="context">{metadata}</p>}
  {entry.summary&&<p class="text">{entry.summary}</p>}
  {photoIds.length>0&&<div class="evidence-photos">{photoIds.map((id,index)=><a href={`/api/evidence-files/${id}?inline=1`} target="_blank" rel="noopener"><img src={`/api/evidence-files/${id}?inline=1`} alt={`Open submitted photo ${index+1}`} loading="lazy" decoding="async" /></a>)}</div>}
- {entry.quote&&<blockquote>{entry.quote}</blockquote>}
- <p class="topics">{[evidenceIssues[entry.issue],evidencePolicies[entry.policy]].filter(Boolean).join(' · ')}</p>
- <EvidenceFreeStateThemes themes={entry.freeStateThemes}/>
- {entry.mentions?.length>0&&<p class="topics">Tagged people: {entry.mentions.map(({name,slug},index)=><>{index>0&&', '}<a href={`/people/${encodeURIComponent(slug)}`}>{name}</a></>)}</p>}
- {simple&&safePublicUrl(entry.sourceUrl)&&<p><a href={safePublicUrl(entry.sourceUrl)} target="_blank" rel="noopener noreferrer">Open link</a></p>}
+ {entry.quote&&(!inFeed||normalize(entry.quote)!==normalize(entry.summary))&&<blockquote>{entry.quote}</blockquote>}
+ {topics&&<p class="topics">{topics}</p>}
+ <EvidenceFreeStateThemes themes={entry.freeStateThemes} compact={inFeed}/>
+ {mentions.length>0&&<p class="topics">Tagged people: {mentions.map(({name,slug},index)=><>{index>0&&', '}<a href={`/people/${encodeURIComponent(slug)}`}>{name}</a></>)}</p>}
+ {(inFeed||simple)&&source&&<p><a href={source} target="_blank" rel="noopener noreferrer">{inFeed?`Open source · ${new URL(source).hostname.replace(/^www\./,'')}`:'Open link'}</a></p>}
  {showSources&&<details><summary>Sources and context</summary>
-  {(!simple||entry.sourceLocation)&&<p>{safePublicUrl(entry.sourceUrl)?<a href={safePublicUrl(entry.sourceUrl)} target="_blank" rel="noopener noreferrer">Open original source</a>:!simple?'Original source link unavailable — see supporting files':''}{entry.sourceLocation&&` · ${entry.sourceLocation}`}</p>}
-  {(entry.capturedOn||publishedAt)&&<p>{[entry.capturedOn&&`Source checked ${localDateLabel(entry.capturedOn)}`,publishedAt&&`Published ${localDateLabel(publishedAt.slice(0,10))}`].filter(Boolean).join(' · ')}</p>}
+  {inFeed ? (entry.sourceLocation&&<p>Source location: {entry.sourceLocation}</p>) : (!simple||entry.sourceLocation)&&<p>{source?<a href={source} target="_blank" rel="noopener noreferrer">Open original source</a>:!simple?'Original source link unavailable — see supporting files':''}{entry.sourceLocation&&` · ${entry.sourceLocation}`}</p>}
+  {(entry.capturedOn||(!inFeed&&publishedDate))&&<p>{[entry.capturedOn&&`Source checked ${localDateLabel(entry.capturedOn)}`,!inFeed&&publishedDate&&`Published ${localDateLabel(publishedDate)}`].filter(Boolean).join(' · ')}</p>}
   {entry.attachments?.map((id,i)=><p><a href={`/api/evidence-files/${id}`}>Download supporting file {i+1}</a></p>)}
   {entry.context&&<><h4>Community impact and context</h4><p class="text">{entry.context}</p><p class="context">This section provides reviewed context and analysis; it is separate from the source quotation and recorded action.</p></>}
   {entry.decisionId&&communityName&&<p><a href={`/communities/towns/${encodeURIComponent(communityName)}/decisions/${entry.decisionId}`}>Related published meeting decision</a></p>}
@@ -37,5 +48,6 @@ const showSources=!simple||entry.sourceUrl||entry.sourceLocation||entry.attachme
  .evidence-record-in-feed{margin:0;border-color:#c7dcf1;scroll-margin-top:6rem}
  .evidence-record-in-feed:target{outline:2px solid #2563eb;outline-offset:2px}
  .evidence-feed-head{display:flex;align-items:center;flex-wrap:wrap;gap:.45rem .8rem;font-size:.83rem;font-weight:750;color:#53616c}
- .evidence-feed-badge{border:1px solid #b4d5e8;border-radius:999px;background:#ebf5fb;color:#164b68;padding:.15rem .55rem}
+ .evidence-record-in-feed>.text,.evidence-record-in-feed>blockquote{font-size:1.08rem;line-height:1.6}
+ .evidence-feed-head strong{color:#20313e}
 </style>

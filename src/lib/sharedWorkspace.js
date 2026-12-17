@@ -20,12 +20,13 @@ const excerpt = (value = "") => {
   return text.length > 500 ? `${text.slice(0, 500).trimEnd()}…` : text;
 };
 
-export function publicWorkspaceReviewEntry(update) {
-  const href = `/admin/moderation#community-update-${update.id}`;
+export function publicWorkspaceReviewEntry(update, published = false) {
+  const href = `/admin/moderation${published ? `?publishedUpdate=${update.id}` : ""}#community-update-${update.id}`;
   return {
-    href, editHref: `${href}-edit`, type: "Public community update",
+    href, editHref: `${href}-edit`, type: "Community update", submissionSource: "Public submission",
     title: update.entityName || update.entityKey || "Community update",
-    contributor: update.displayName, date: update.createdAt,
+    contributor: update.displayName, date: published ? update.reviewed_at || update.createdAt : update.createdAt,
+    dateLabel: published ? "Published" : "Submitted",
     excerpt: excerpt(update.comment), source: update.linkUrl, photo: update.photoUrl,
     photoCount: update.photoUrls?.length,
   };
@@ -44,9 +45,16 @@ export function workspaceReviewEntries({ updates = [], profiles = [], meetings =
   ]);
 }
 
+export function pendingCommunityReviewEntries({updates=[],publicUpdates=[]},email) {
+  return newestWorkspaceEntries([
+    ...workspaceReviewEntries({updates},email),
+    ...publicUpdates.map(update => publicWorkspaceReviewEntry(update)),
+  ],36);
+}
+
 export function volunteerWorkspaceReviewEntry(row, email, published = false) {
   return {
-      href: `/volunteer/evidence/${row.id}`, title: row.display_name || row.title, type: "Volunteer person update",
+      href: `/volunteer/evidence/${row.id}`, title: row.display_name || row.title, type: "Community update", submissionSource: "Volunteer submission",
       context: [row.community_name,row.role_label].filter(Boolean).join(" · "),
       contributor: row.contributor, date: published ? row.published_at : row.updated_at, dateLabel: published ? "Published" : "Updated", eventDate: row.event_date,
       excerpt: excerpt(row.excerpt || row.title), source: row.source_url,

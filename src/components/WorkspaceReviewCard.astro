@@ -8,7 +8,7 @@ const submitted=item.date?localDateLabel(item.date.slice(0,10)):'';
 ---
 <article class="panel review-card">
   <div>
-    <p class="eyebrow">{item.type}</p>
+    <p class="eyebrow">{item.type}{item.submissionSource&&` · ${item.submissionSource}`}</p>
     <h3><a href={item.href}>{item.title}</a></h3>
     <p class="hint">{[item.context,item.contributor&&`From ${item.contributor}`,submitted&&`${item.dateLabel||'Submitted'} ${submitted}`,item.eventDate&&`Event ${localDateLabel(item.eventDate)}`,item.photoCount>0&&`${item.photoCount} ${item.photoCount===1?'photo':'photos'}`].filter(Boolean).join(' · ')}</p>
     {item.excerpt&&<p class="note">{item.excerpt}</p>}

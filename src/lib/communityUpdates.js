@@ -257,6 +257,27 @@ export async function getPendingCommunityUpdates({ limit = 25 } = {}) {
   return hydrateUpdatePhotosAndMentions((result.results || []).map(normalizeUpdate), db);
 }
 
+// Used by the signed-in moderation screens. Keep unpublished submissions out.
+export async function getPublishedCommunityUpdatesForReview({id=0,before=0,query=""}={}) {
+  const db = communityUpdatesDb();
+  if (!db) return {rows:[],nextCursor:0};
+  await ensureCommunityUpdatesTable(db);
+  const where = ["status = 'approved'"], values = [];
+  if (Number.isSafeInteger(id) && id > 0) { where.push("id = ?"); values.push(id); }
+  if (Number.isSafeInteger(before) && before > 0) { where.push("id < ?"); values.push(before); }
+  const search = String(query).trim().slice(0,120).toLowerCase();
+  if (search) {
+    where.push("instr(lower(coalesce(entity_name,'')),?) + instr(lower(coalesce(entity_key,'')),?) + instr(lower(coalesce(comment,'')),?) > 0");
+    values.push(search,search,search);
+  }
+  const {results} = await db.prepare(`SELECT id, entity_type, entity_key, entity_name, page_url, display_name,
+    comment, link_url, photo_url, content_type, bill_position, statement_format, status,
+    created_at, reviewed_at, updated_at
+    FROM community_updates WHERE ${where.join(" AND ")} ORDER BY id DESC LIMIT 25`).bind(...values).all();
+  const rows = await hydrateUpdatePhotosAndMentions(results.slice(0,24).map(normalizeUpdate), db);
+  return {rows,nextCursor:results.length > 24 ? results[23].id : 0};
+}
+
 export async function countPendingCommunityUpdates(db = communityUpdatesDb()) {
   if (!db) return 0;
   await ensureCommunityUpdatesTable(db);

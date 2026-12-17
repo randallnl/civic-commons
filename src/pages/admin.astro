@@ -27,6 +27,7 @@ import {
   communityUpdateDate,
   countPendingCommunityUpdates,
   getPendingCommunityUpdates,
+  getPublishedCommunityUpdatesForReview,
 } from "../lib/communityUpdates";
 import { getCommunityUpdateCards } from "../lib/communityUpdateCards";
 import {
@@ -68,6 +69,8 @@ const session = await currentAdminSession(Astro.request);
 const sent = Astro.url.searchParams.get("sent") === "1";
 const error = Astro.url.searchParams.get("error") || "";
 const message = Astro.url.searchParams.get("message") || "";
+const requestedPublishedUpdate = Number(Astro.url.searchParams.get("publishedUpdate"));
+const publishedUpdateId = Number.isSafeInteger(requestedPublishedUpdate) && requestedPublishedUpdate > 0 ? requestedPublishedUpdate : 0;
 const imageUrl = Astro.url.searchParams.get("imageUrl") || "";
 const gapType = Astro.url.searchParams.get("gapType") || "candidate";
 const gapMissing = Astro.url.searchParams.get("gapMissing") || "photoWebsite";
@@ -173,7 +176,9 @@ if (session) {
 
   loadWhen(loadModerationCounts, "Unable to load pending community updates.", async () => {
     [pendingCommunityUpdates, pendingCommunityUpdateCount] = await Promise.all([
-      loadModeration ? getPendingCommunityUpdates({ limit: 50 }) : [],
+      loadModeration && publishedUpdateId
+        ? getPublishedCommunityUpdatesForReview({id:publishedUpdateId}).then(result => result.rows)
+        : loadModeration ? getPendingCommunityUpdates({ limit: 50 }) : [],
       countPendingCommunityUpdates(),
     ]);
     if (pendingCommunityUpdates.length) pendingCommunityUpdateCards = await getCommunityUpdateCards(pendingCommunityUpdates);
@@ -991,10 +996,11 @@ function profileTrafficDate(value = "") {
           <section id="community-updates" class="panel">
             <div class="panel-heading">
               <p class="eyebrow">Moderation</p>
-              <h2>Community updates</h2>
+              <h2>{publishedUpdateId ? "Edit published community update" : "Community updates"}</h2>
               <p>
-                Review comments and photos before they appear on public pages.
-                Showing {pendingCommunityUpdates.length} of {pendingCommunityUpdateCount} pending.
+                {publishedUpdateId
+                  ? <a href="/workspace?view=review&queue=published">Back to published community updates</a>
+                  : `Review comments and photos before they appear on public pages. Showing ${pendingCommunityUpdates.length} of ${pendingCommunityUpdateCount} pending.`}
               </p>
             </div>
 
@@ -1011,7 +1017,7 @@ function profileTrafficDate(value = "") {
                       Submitted {communityUpdateDate(update.createdAt) && `on ${communityUpdateDate(update.createdAt)}`}
                     </p>
 
-                    <div class="workflow-controls">
+                    {!publishedUpdateId&&<div class="workflow-controls">
                       <span class:list={["workflow-status", workflowClass(update.workflowStatus)]}>
                         {workflowLabel(update.workflowStatus)}
                       </span>
@@ -1039,11 +1045,11 @@ function profileTrafficDate(value = "") {
                           <span class="workflow-inline-status" aria-live="polite"></span>
                         </div>
                       </form>
-                    </div>
+                    </div>}
 
                     {update.pageUrl && <a href={update.pageUrl}>Open profile page</a>}
                     <div class="moderation-rendered-preview">
-                      <span>Pending public preview</span>
+                      <span>{publishedUpdateId ? "Published update preview" : "Pending public preview"}</span>
                       <CommunityUpdateCard update={pendingCommunityUpdateCards[index] || update} variant="admin-preview" />
                     </div>
                     <form
@@ -1061,7 +1067,9 @@ function profileTrafficDate(value = "") {
                       @htmx:after-request="busy = false; if ($event.detail.successful && ['approve', 'reject', 'delete'].includes(lastAction)) $el.closest('article')?.remove()"
                     >
                       <input type="hidden" name="id" value={update.id} />
-                      <input type="hidden" name="redirectTo" value="/admin/moderation#community-updates" />
+                      <input type="hidden" name="redirectTo" value={publishedUpdateId
+                        ? `/admin/moderation?publishedUpdate=${publishedUpdateId}#community-update-${publishedUpdateId}-edit`
+                        : "/admin/moderation#community-updates"} />
                       {(update.mentions || []).map((mention) => mention.personId && (
                         <input type="hidden" name="taggedPersonIds" value={mention.personId} />
                       ))}
@@ -1146,10 +1154,10 @@ function profileTrafficDate(value = "") {
                         </div>
                       )}
                       <div class="moderation-actions">
-                        <button type="submit" name="action" value="save" @click="lastAction = 'save'" :disabled="busy">Save edits</button>
-                        <button type="submit" name="action" value="approve" @click="lastAction = 'approve'" :disabled="busy">Approve</button>
+                        <button type="submit" name="action" value="save" @click="lastAction = 'save'" :disabled="busy">{publishedUpdateId ? "Save changes to live update" : "Save edits"}</button>
+                        {!publishedUpdateId&&<><button type="submit" name="action" value="approve" @click="lastAction = 'approve'" :disabled="busy">Approve</button>
                         <button class="secondary danger" type="submit" name="action" value="reject" @click="lastAction = 'reject'" :disabled="busy">Reject</button>
-                        <button class="secondary danger" type="submit" name="action" value="delete" @click="lastAction = 'delete'" :disabled="busy">Delete</button>
+                        <button class="secondary danger" type="submit" name="action" value="delete" @click="lastAction = 'delete'" :disabled="busy">Delete</button></>}
                         <span class="moderation-inline-status" aria-live="polite"></span>
                       </div>
                     </form>
@@ -1157,7 +1165,7 @@ function profileTrafficDate(value = "") {
                 ))}
               </div>
             ) : (
-              <p class="empty">No community updates are waiting for review.</p>
+              <p class="empty">{publishedUpdateId ? "Published update not found." : "No community updates are waiting for review."}</p>
             )}
           </section>
           )}

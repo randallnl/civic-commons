@@ -4,6 +4,7 @@ import EvidenceRecord from "./EvidenceRecord.astro";
 import { env } from "cloudflare:workers";
 import { profileCommunityFeed } from "../lib/profileCommunityFeed.js";
 import { publishedEvidence } from "../lib/volunteerEvidence.js";
+import { safePublicUrl } from "../lib/localDirectory.js";
 import {
   communityUpdateDate,
   getApprovedCommunityUpdate,
@@ -37,6 +38,7 @@ const {
   sharePreviewUpdateId = 0,
   relatedPersonId = 0,
   volunteerProfileSlug = "",
+  contentFirst = false,
 } = Astro.props;
 
 const captureUpdateId = Number.isSafeInteger(Number(sharePreviewUpdateId)) && Number(sharePreviewUpdateId) > 0
@@ -66,8 +68,9 @@ const feedCards = feedItems.flatMap(item => item.type === "volunteer" ? [item] :
   cardsById.has(String(item.entry.id)) ? [{ type: "community", entry: cardsById.get(String(item.entry.id)) }] : []);
 const adminSession = await currentAdminSession(Astro.request);
 const canModerateUpdates = canModerateContent(adminSession);
-const hasInstagramEmbeds = updateCards.some((card) => card.social?.type === "instagram");
-const hasTikTokEmbeds = updateCards.some((card) => card.social?.type === "tiktok" && card.social.videoId);
+const compactProfile = contentFirst && !captureUpdateId;
+const hasInstagramEmbeds = !compactProfile && updateCards.some((card) => card.social?.type === "instagram");
+const hasTikTokEmbeds = !compactProfile && updateCards.some((card) => card.social?.type === "tiktok" && card.social.videoId);
 const isReport = entityType === "report";
 const isBill = entityType === "bill";
 const Wrapper = embedded ? "div" : "section";
@@ -229,17 +232,23 @@ function updatePermalink(update = {}) {
 
   {feedCards.length ? (
     <div class="community-update-list" id={volunteerUpdates.length ? "documented-updates" : undefined}>
-      {feedCards.map(({type,entry:update}) => type === "volunteer" ? (
+      {feedCards.map(({type,entry:update}) => {
+        const commentParts = type === "community" ? mentionParts(update.comment, update.mentions) : [];
+        const inlineMentions = new Set(commentParts.filter(part => part.href).map(part => part.href));
+        const extraMentions = (update.mentions || []).filter(mention => !compactProfile ||
+          (!inlineMentions.has(peopleProfilePath(mention)) && String(mention.personId) !== String(relatedPersonId)));
+        const source = compactProfile && safePublicUrl(update.social?.permalink || update.linkUrl);
+        return type === "volunteer" ? (
         <EvidenceRecord entry={update.evidence} personName={update.display_name} communityName={update.community_name}
-          publishedAt={update.published_at} communityFeedId={`volunteer-update-${update.id}`} />
+          publishedAt={update.published_at} communityFeedId={`volunteer-update-${update.id}`} profileSlug={volunteerProfileSlug} />
       ) : (
         <article
           id={(showAnchorLinks || captureUpdateId) ? communityUpdateAnchorId(update) || undefined : undefined}
-          class:list={["community-update-card", (update.photoUrls?.length || update.linkUrl) && "has-media"]}
+          class:list={["community-update-card", compactProfile && "profile-content-first", !compactProfile && (update.photoUrls?.length || update.linkUrl) && "has-media"]}
           data-bill-position={update.billPosition || ""}
           data-person-ids={(update.mentions || []).map((mention) => mention.personId).filter(Boolean).join(",")}
         >
-          {(update.linkUrl || update.photoUrls?.length > 0) && (
+          {!compactProfile && (update.linkUrl || update.photoUrls?.length > 0) && (
             <div class="community-update-media">
               {update.galleryPhotoUrls?.length > 0 && (
                 <>
@@ -405,7 +414,7 @@ function updatePermalink(update = {}) {
             {update.comment && (
               update.statementFormat === "direct_quote" ? (
                 <blockquote class="bill-direct-quote">
-                  {mentionParts(update.comment, update.mentions).map((part) =>
+                  {commentParts.map((part) =>
                     part.href ? (
                       <a class="comment-mention-link" href={part.href}>{part.text}</a>
                     ) : (
@@ -414,8 +423,8 @@ function updatePermalink(update = {}) {
                   )}
                 </blockquote>
               ) : (
-                <p>
-                  {mentionParts(update.comment, update.mentions).map((part) =>
+                <p class="community-update-text">
+                  {commentParts.map((part) =>
                     part.href ? (
                       <a class="comment-mention-link" href={part.href}>{part.text}</a>
                     ) : (
@@ -425,10 +434,23 @@ function updatePermalink(update = {}) {
                 </p>
               )
             )}
-            {update.mentions?.length > 0 && (
+            {compactProfile && update.galleryPhotoUrls?.length > 0 && (
+              <div class="community-photo-grid profile-update-photos">
+                {update.galleryPhotoUrls.map((photoUrl, index) => (
+                  <button class="community-photo-button" type="button" data-community-photo={photoUrl} aria-label={`Open photo ${index+1}`}>
+                    <img src={photoUrl} alt="" loading="lazy" />
+                  </button>
+                ))}
+              </div>
+            )}
+            {source && <a class="profile-update-source" href={source} target="_blank" rel="noopener noreferrer">
+              {!update.comment && update.linkPreview?.title && <strong>{previewTitle(update.linkPreview, source)}</strong>}
+              <span>Open source · {new URL(source).hostname.replace(/^www\./, "")}</span>
+            </a>}
+            {extraMentions.length > 0 && (
               <div class="mention-list" aria-label="Tagged people">
                 <span>Tagged people</span>
-                {update.mentions.map((mention) => (
+                {extraMentions.map((mention) => (
                   <a href={peopleProfilePath(mention)}>
                     {mention.name}
                     {(mention.roleLabel || mention.chamber) && (
@@ -555,13 +577,13 @@ function updatePermalink(update = {}) {
             )}
           </div>
         </article>
-      ))}
+      );})}
     </div>
   ) : (
     <p class="empty">No approved community updates yet.</p>
   )}
   {volunteerUpdates.length > 0 && (
-    <p class="volunteer-update-archive"><a href={`/people/${encodeURIComponent(volunteerProfileSlug)}/updates`}>View all approved volunteer updates</a></p>
+    <p class="volunteer-update-archive"><a href={`/people/${encodeURIComponent(volunteerProfileSlug)}/updates`}>View more documented community updates</a></p>
   )}
 
   <dialog class="community-photo-dialog" aria-label="Community update photo">
@@ -855,6 +877,36 @@ function updatePermalink(update = {}) {
   .community-update-card.has-media {
     align-items: stretch;
     grid-template-columns: minmax(160px, 34%) minmax(0, 1fr);
+  }
+
+  .profile-content-first .community-update-text,
+  .profile-content-first .bill-direct-quote {
+    font-size: 1.08rem;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+  }
+
+  .profile-update-photos {
+    margin: 10px 0;
+  }
+
+  .profile-update-source {
+    justify-self: start;
+    min-width: 0;
+    margin: 8px 0;
+    overflow-wrap: anywhere;
+  }
+
+  .profile-update-source strong {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+
+  .profile-update-source span {
+    display: block;
+    font-size: .85rem;
   }
 
   .community-update-media {
