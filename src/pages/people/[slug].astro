@@ -95,6 +95,7 @@ let apiData = null;
 let legislatorOptions = [];
 let linkedRepresentativePersonId = "";
 const adminSession = await currentAdminSession(Astro.request);
+if (adminSession) Astro.response.headers.set("Cache-Control", "private, no-store");
 const message = Astro.url.searchParams.get("message") || "";
 const error = Astro.url.searchParams.get("error") || "";
 const adminEditInitiallyOpen = adminSession && Astro.url.searchParams.get("edit") === "1";
@@ -2269,6 +2270,7 @@ function uniqueTowns(towns = []) {
                   relatedPersonId={canonicalPersonId}
                   volunteerProfileSlug={canonicalProfileSlug}
                   contentFirst={true}
+                  session={adminSession}
                 />
               </div>
 

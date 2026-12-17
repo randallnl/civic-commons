@@ -92,6 +92,30 @@ test('reviewers can correct the approved copy without resetting its date or over
  assert.equal((await listPublishedEvidenceForReview(db,admin,{query:'Private pending revision'})).rows.length,0);
 });
 
+test('profile feeds expose the inline editor only to an eligible reviewer, and its save edits the live copy',async t=>{
+ const {db}=fixture(t);
+ let row=await draft(db);
+ row=await saveEvidence(db,author,{id:row.id,version:row.version,draft:{format:'community',summary:'Published from the review inbox',email:'private@example.test'}});
+ row=await submitEvidence(db,author,{id:row.id,version:row.version});
+ assert.deepEqual(await publishedEvidence(db,{personId:1,editorSession:admin}),[]);
+ row=await reviewEvidence(db,admin,{id:row.id,version:row.version,decision:'published'});
+ const feed=async editorSession=>(await publishedEvidence(db,{personId:1,editorSession}))[0];
+ assert.equal((await feed(null)).editor,undefined);
+ assert.equal((await feed(other)).editor,undefined);
+ assert.equal((await feed({...author,role:'super_admin'})).editor,undefined);
+ const reviewCard=await feed(admin);
+ assert.equal(reviewCard.owner,undefined);
+ assert.equal(reviewCard.evidence.email,undefined);
+ assert.deepEqual(reviewCard.editor,{version:row.version,hasUnpublishedRevision:false});
+ const handler=createEvidenceHandlers({requireAdmin:async()=>({ok:true,session:admin}),getDb:()=>db});
+ const response=await handler.POST({request:new Request('https://example.test/api/admin/volunteer-evidence',{
+  method:'POST',headers:{'Content-Type':'application/json',Origin:'https://example.test'},
+  body:JSON.stringify({action:'editPublished',id:reviewCard.id,version:reviewCard.editor.version,changes:{summary:'Edited directly on the profile'}}),
+ })});
+ assert.equal(response.status,200);
+ assert.equal((await feed(null)).evidence.summary,'Edited directly on the profile');
+});
+
 test('community-style drafts can submit a thought with policy tags and canonical mentions, without publishing email',async t=>{
  const {db}=fixture(t);let e=await draft(db);
  const tags=Object.keys(budgetPolicyTags);

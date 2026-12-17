@@ -41,6 +41,7 @@ const mentions=(entry.mentions||[]).filter(person=>!inFeed||!profileSlug||person
   {entry.context&&<><h4>Community impact and context</h4><p class="text">{entry.context}</p><p class="context">This section provides reviewed context and analysis; it is separate from the source quotation and recorded action.</p></>}
   {entry.decisionId&&communityName&&<p><a href={`/communities/towns/${encodeURIComponent(communityName)}/decisions/${entry.decisionId}`}>Related published meeting decision</a></p>}
  </details>}
+ <slot name="editor"/>
 </article>
 <style>.evidence-record{padding:20px;border:1px solid #ccd5dc;border-radius:10px;margin:16px 0;background:white;color:#20313e}.evidence-record h3{margin:8px 0;font-size:1.15rem}.evidence-record p{line-height:1.6}.context,.topics{font-size:.85rem;color:#53616c}.text,blockquote{white-space:pre-wrap;overflow-wrap:anywhere}blockquote{border-left:3px solid #397868;padding-left:16px;margin:16px 0}summary{cursor:pointer;font-weight:750}a{color:#24495d;text-underline-offset:3px}</style>
 <style>.evidence-photos{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr));gap:.5rem;margin:.65rem 0}.evidence-photos img{width:100%;aspect-ratio:4/3;display:block;object-fit:cover;border-radius:6px;background:#edf2f5}</style>

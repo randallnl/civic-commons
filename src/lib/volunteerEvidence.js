@@ -208,7 +208,28 @@ export async function submitEvidence(db,session,input){const p=parse(z.object({i
 export async function reviewEvidence(db,session,input){reviewer(session);const keys=Object.keys(correctionFields),p=parse(z.object({id,version:id,decision:z.enum(['published','needs_changes','rejected']),note:z.string().trim().max(2000).default(''),fields:z.array(z.enum(keys)).max(keys.length).default([])}).strict(),input),row=await getEvidence(db,session,p.id);if(row.owner===volunteerActor(session))throw new LocalGovernmentError('Another reviewer must review your update.',403);if(row.status!=='pending'||row.duplicate_of)throw new LocalGovernmentError('This update is not awaiting review.',409);if(p.decision!=='published'&&p.note.length<5)throw new LocalGovernmentError('Explain exactly what needs correction.');if(p.decision==='published'){const d=await validDraft(db,row,cleanDraft(row.draft),true);const {reviewerNote,email,...publicData}=d;return mutate(db,session,row,p.version,"status='published',published_json=?,published_at=CURRENT_TIMESTAMP,review_note=?,review_fields_json='[]'",[JSON.stringify(publicData),p.note]);}return mutate(db,session,row,p.version,'status=?,review_note=?,review_fields_json=?',[p.decision,p.note,JSON.stringify(p.decision==='needs_changes'?[...new Set(p.fields)]:[])]);}
 export async function evidenceHelp(db,session,input){const p=parse(z.object({id,version:id,text:z.string().trim().min(5).max(2000),answer:z.boolean().default(false)}).strict(),input),row=await getEvidence(db,session,p.id);if(p.answer){reviewer(session);return mutate(db,session,row,p.version,'help_answer=?',[p.text]);}if(row.owner!==volunteerActor(session))throw new LocalGovernmentError('Only the author can request help.',403);return mutate(db,session,row,p.version,"help_question=?,help_answer=''",[p.text]);}
 export async function evidenceHistory(db,session,evidenceId){await getEvidence(db,session,evidenceId);return (await db.prepare('SELECT version,status,draft_json,published_json,review_note,duplicate_of,review_fields_json,help_question,help_answer,person_id,community_id,changed_by,occurred_at FROM volunteer_evidence_history WHERE evidence_id=? ORDER BY version DESC LIMIT 50').bind(evidenceId).all()).results;}
-export async function publishedEvidence(db,{personId=null,communityId=null,before=0,issue='',newestPublishedFirst=false}={}){if(!personId&&!communityId)throw new LocalGovernmentError('Choose a person or town.');const where=['e.published_json IS NOT NULL'],args=[];for(const [key,v] of [['person_id',personId],['community_id',communityId]])if(v){parse(id,v);where.push('e.'+key+'=?');args.push(v);}if(before){parse(id,before);where.push('e.id<?');args.push(before);}if(issue){parse(z.enum(Object.keys(evidenceIssues)),issue);where.push("json_extract(e.published_json,'$.issue')=?");args.push(issue);}return (await db.prepare(`SELECT e.id,e.person_id,e.published_json,e.published_at,p.display_name,p.slug,c.name AS community_name FROM volunteer_evidence e JOIN d1_people p ON p.id=e.person_id JOIN local_communities c ON c.id=e.community_id WHERE ${where.join(' AND ')} ORDER BY ${newestPublishedFirst?'e.published_at DESC,e.id DESC':'e.id DESC'} LIMIT 21`).bind(...args).all()).results.map(({published_json,...row})=>({...row,evidence:JSON.parse(published_json)}));}
+export async function publishedEvidence(db,{
+ personId=null,communityId=null,before=0,issue='',newestPublishedFirst=false,editorSession=null,
+}={}){
+ if(!personId&&!communityId)throw new LocalGovernmentError('Choose a person or town.');
+ const where=['e.published_json IS NOT NULL'],args=[];
+ for(const [key,value] of [['person_id',personId],['community_id',communityId]])if(value){
+  parse(id,value);where.push('e.'+key+'=?');args.push(value);
+ }
+ if(before){parse(id,before);where.push('e.id<?');args.push(before);}
+ if(issue){parse(z.enum(Object.keys(evidenceIssues)),issue);where.push("json_extract(e.published_json,'$.issue')=?");args.push(issue);}
+ const includeEditor=canReviewLocalChanges(editorSession)&&Boolean(editorSession.email);
+ const {results}=await db.prepare(`SELECT e.id,e.person_id,e.published_json,e.published_at,p.display_name,p.slug,c.name AS community_name
+  ${includeEditor?',e.owner,e.status,e.version,e.duplicate_of':''}
+  FROM volunteer_evidence e JOIN d1_people p ON p.id=e.person_id JOIN local_communities c ON c.id=e.community_id
+  WHERE ${where.join(' AND ')} ORDER BY ${newestPublishedFirst?'e.published_at DESC,e.id DESC':'e.id DESC'} LIMIT 21`).bind(...args).all();
+ return results.map(({published_json,owner,status,version,duplicate_of,...row})=>{
+  const evidence=JSON.parse(published_json);
+  const editor=includeEditor&&canEditPublishedEvidence(editorSession,{owner,duplicate_of,published:evidence})
+   ? {version,hasUnpublishedRevision:status!=='published'} : null;
+  return {...row,evidence,...(editor?{editor}:{})};
+ });
+}
 
 // Reviewer-only suggestions are leads for human comparison, never automatic merges.
 export async function evidenceReviewContext(db,session,evidenceId){

@@ -7,6 +7,7 @@ import EvidenceRecord from '../../../components/EvidenceRecord.astro';
 import EvidenceSourceComparison from '../../../components/EvidenceSourceComparison.astro';
 import EvidenceDuplicateReview from '../../../components/EvidenceDuplicateReview.astro';
 import CommunityUpdateFields from '../../../components/CommunityUpdateFields.astro';
+import VolunteerUpdateEditFields from '../../../components/VolunteerUpdateEditFields.astro';
 import {currentAdminSession} from '../../../lib/adminAuth';
 import {canReviewLocalChanges} from '../../../lib/localChangeReview.js';
 import {getEvidence,evidenceReviewContext,correctionFields,evidenceStateLabel,evidenceRoleOptions,evidenceHistory,canWorkInTown,canEditPendingEvidence,canEditPublishedEvidence,evidenceFreeStateThemes,budgetPolicyTags,evidencePhotoLimit} from '../../../lib/volunteerEvidence.js';
@@ -30,7 +31,6 @@ const reviewerEditable=viewPublishedEdit||pendingEditable;
 const reviewEditEntry=viewPublishedEdit?row.published:d;
 const reviewEditPhotos=files.filter(file=>file.content_type.startsWith('image/')&&!reviewEditEntry.attachments?.includes(file.id)
   &&(!viewPublishedEdit||row.status==='published'||reviewEditEntry.photos?.includes(file.id)));
-const reviewEditTags=Object.entries(evidenceFreeStateThemes).filter(([key])=>Object.hasOwn(budgetPolicyTags,key)||reviewEditEntry.freeStateThemes?.includes(key));
 ---
 <Layout title={`Update: ${row.display_name}`} privatePage><VolunteerNav session={session}/>
 <header>
@@ -75,12 +75,7 @@ const reviewEditTags=Object.entries(evidenceFreeStateThemes).filter(([key])=>Obj
   <p class="hint">{viewPublishedEdit?'Saving updates the live post and records the change in revision history.':'Saving records your changes in the revision history. It does not approve or publish the update.'}</p>
   {viewPublishedEdit&&row.status!=='published'&&<p class="notice">There is a separate unpublished revision. These edits won’t change that revision. Compare it with the live version before approving it.</p>}
   <form id="review-edit-form" data-published={viewPublishedEdit?'1':'0'}>
-    <label>Title<input name="title" value={reviewEditEntry.title} maxlength="300" required={reviewEditEntry.format!=='community'}/></label>
-    <label>Update text<textarea name="summary" rows="6" maxlength="5000" required={reviewEditEntry.format!=='community'}>{reviewEditEntry.summary}</textarea></label>
-    <label>Public contributor name<input name="displayName" value={reviewEditEntry.displayName} maxlength="160"/></label>
-    <label>Source link<input name="sourceUrl" type="url" value={reviewEditEntry.sourceUrl} maxlength="2048"/></label>
-    {reviewEditPhotos.length>0&&<fieldset class="update-themes"><legend>Photos to include</legend>{reviewEditPhotos.map(f=><label class="attachment"><input type="checkbox" name="photos" value={f.id} checked={reviewEditEntry.photos?.includes(f.id)}/><span><a href={`/api/evidence-files/${f.id}?inline=1`} target="_blank" rel="noopener">{f.filename}</a></span></label>)}</fieldset>}
-    <fieldset class="update-themes"><legend>Policy tags</legend><div class="theme-options">{reviewEditTags.map(([value,label])=><label class="attachment"><input type="checkbox" name="freeStateThemes" value={value} checked={reviewEditEntry.freeStateThemes?.includes(value)}/><span>{label}</span></label>)}</div></fieldset>
+    <VolunteerUpdateEditFields entry={reviewEditEntry} photoOptions={reviewEditPhotos}/>
     <button type="submit">{viewPublishedEdit?'Save changes to live update':'Save edits'}</button>
   </form>
 </details>}
@@ -91,7 +86,7 @@ const reviewEditTags=Object.entries(evidenceFreeStateThemes).filter(([key])=>Obj
 <script id="evidence-config" type="application/json" set:html={JSON.stringify(config).replace(/</g,'\\u003c')}/>
 </Layout>
 <script>
-import {evidenceAction} from '../../../lib/volunteerEvidenceClient.js';
+import {evidenceAction,readEvidenceEditChanges} from '../../../lib/volunteerEvidenceClient.js';
 const config=JSON.parse(document.getElementById('evidence-config').textContent),status=document.getElementById('evidence-status'),form=document.getElementById('evidence-form') as HTMLFormElement,preview=document.getElementById('entry-preview');let version=config.version,busy=false,dirty=false;
 const photoInput=form?.elements.namedItem('photos') as HTMLInputElement;
 const editForm=document.getElementById('review-edit-form') as HTMLFormElement;
@@ -131,10 +126,8 @@ async function save(){
 for(const event of ['input','change'])form?.addEventListener(event,()=>{dirty=true;preview.hidden=true;});
 editForm?.addEventListener('input',()=>{dirty=true;});
 editForm?.addEventListener('submit',e=>{e.preventDefault();run(async()=>{
- const data=new FormData(editForm);
- const changes=Object.fromEntries(['title','summary','displayName','sourceUrl'].map(key=>[key,data.get(key)]));
  const published=editForm.dataset.published==='1';
- await evidenceAction(published?'editPublished':'editPending',{id:config.id,version,changes:{...changes,photos:data.getAll('photos'),freeStateThemes:data.getAll('freeStateThemes')}});
+ await evidenceAction(published?'editPublished':'editPending',{id:config.id,version,changes:readEvidenceEditChanges(new FormData(editForm))});
  dirty=false;
  location.replace(`${location.pathname}?edit=${published?'published':'1'}&saved=1#evidence-status`);
 });});

@@ -1,0 +1,44 @@
+---
+import { budgetPolicyTags, evidenceFreeStateThemes } from "../lib/volunteerEvidence.js";
+
+const { entry, photoOptions = (entry.photos || []).map((id, index) => ({ id, filename: `Photo ${index + 1}` })) } = Astro.props;
+const tags = Object.entries(evidenceFreeStateThemes).filter(([key]) =>
+  Object.hasOwn(budgetPolicyTags, key) || entry.freeStateThemes?.includes(key));
+---
+
+<label>Title<input name="title" value={entry.title} maxlength="300" required={entry.format !== "community"} /></label>
+<label>Update text<textarea name="summary" rows="6" maxlength="5000" required={entry.format !== "community"}>{entry.summary}</textarea></label>
+<label>Public contributor name<input name="displayName" value={entry.displayName} maxlength="160" /></label>
+<label>Source link<input name="sourceUrl" type="url" value={entry.sourceUrl} maxlength="2048" /></label>
+{photoOptions.length > 0 && (
+  <fieldset>
+    <legend>Photos to include</legend>
+    {photoOptions.map(photo => (
+      <label class="check-field">
+        <input type="checkbox" name="photos" value={photo.id} checked={entry.photos?.includes(photo.id)} />
+        <span><a href={`/api/evidence-files/${photo.id}?inline=1`} target="_blank" rel="noopener">{photo.filename}</a></span>
+      </label>
+    ))}
+  </fieldset>
+)}
+<fieldset>
+  <legend>Policy tags</legend>
+  <div class="tag-options">
+    {tags.map(([key, label]) => (
+      <label class="check-field">
+        <input type="checkbox" name="freeStateThemes" value={key} checked={entry.freeStateThemes?.includes(key)} />
+        <span>{label}</span>
+      </label>
+    ))}
+  </div>
+</fieldset>
+
+<style>
+  label { display: grid; gap: .3rem; font-weight: 700; }
+  input:not([type="checkbox"]), textarea { box-sizing: border-box; width: 100%; padding: .55rem; border: 1px solid #aab6bf; border-radius: 7px; color: #20313e; background: white; font: inherit; font-weight: 400; }
+  fieldset { border: 1px solid #ccd5dc; border-radius: 8px; padding: .65rem; min-width: 0; }
+  legend { font-weight: 750; padding: 0 .25rem; }
+  .tag-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .35rem 1rem; }
+  .check-field { display: flex !important; align-items: start; gap: .5rem !important; font-weight: 400 !important; overflow-wrap: anywhere; }
+  .check-field input { flex: none; width: auto !important; margin-top: .25rem; }
+</style>

@@ -1,0 +1,61 @@
+---
+import VolunteerUpdateEditFields from "./VolunteerUpdateEditFields.astro";
+const { update } = Astro.props;
+const saved = Astro.url.searchParams.get("savedVolunteerUpdate") === String(update.id);
+---
+
+{saved && <p class="saved-note" role="status">Changes saved to the live update.</p>}
+<details class="volunteer-update-editor">
+  <summary>Edit update</summary>
+  <p>Saving changes updates the live post and records the edit in its revision history.</p>
+  {update.editor.hasUnpublishedRevision && <p>A separate unpublished revision will stay unchanged.</p>}
+  <form method="post" data-volunteer-update-editor data-id={update.id} data-version={update.editor.version}>
+    <VolunteerUpdateEditFields entry={update.evidence} />
+    <div class="editor-actions">
+      <button type="submit" disabled>Save changes to live update</button>
+      <a href={`/volunteer/evidence/${update.id}?edit=published#edit-update`}>Open full review</a>
+    </div>
+    <p role="status" data-editor-status></p>
+  </form>
+</details>
+
+<script>
+  import { evidenceAction, readEvidenceEditChanges } from "../lib/volunteerEvidenceClient.js";
+
+  for (const form of document.querySelectorAll<HTMLFormElement>("[data-volunteer-update-editor]")) {
+    const button = form.querySelector<HTMLButtonElement>("button[type=submit]");
+    const status = form.querySelector<HTMLElement>("[data-editor-status]");
+    if (!button || !status) continue;
+    button.disabled = false;
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      if (button.disabled) return;
+      button.disabled = true;
+      status.textContent = "Saving…";
+      try {
+        const id = Number(form.dataset.id);
+        await evidenceAction("editPublished", { id, version: Number(form.dataset.version), changes: readEvidenceEditChanges(new FormData(form)) });
+        const url = new URL(location.href);
+        url.searchParams.set("savedVolunteerUpdate", String(id));
+        url.hash = `volunteer-update-${id}`;
+        history.replaceState(null, "", url);
+        location.reload();
+      } catch (error) {
+        status.textContent = error instanceof Error ? error.message : "Could not save this update.";
+        button.disabled = false;
+      }
+    });
+  }
+</script>
+
+<style>
+  .volunteer-update-editor { border-top: 1px solid #e5e7eb; margin-top: .75rem; padding-top: .75rem; }
+  summary { cursor: pointer; font-weight: 750; color: #1d4ed8; }
+  p { font-size: .9rem; color: #435563; }
+  form { display: grid; gap: .75rem; }
+  .editor-actions { display: flex; align-items: baseline; flex-wrap: wrap; gap: .5rem 1rem; }
+  button { background: #1d4ed8; color: white; padding: .55rem .8rem; border: none; border-radius: 7px; cursor: pointer; font: inherit; font-weight: 700; }
+  button:disabled { opacity: .65; cursor: default; }
+  [data-editor-status]:empty { display: none; }
+  .saved-note { font-weight: 700; }
+</style>

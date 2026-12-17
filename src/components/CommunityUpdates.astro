@@ -1,6 +1,7 @@
 ---
 import CommunityUpdateFields from "./CommunityUpdateFields.astro";
 import EvidenceRecord from "./EvidenceRecord.astro";
+import ProfileVolunteerUpdateEditor from "./ProfileVolunteerUpdateEditor.astro";
 import { env } from "cloudflare:workers";
 import { profileCommunityFeed } from "../lib/profileCommunityFeed.js";
 import { publishedEvidence } from "../lib/volunteerEvidence.js";
@@ -39,13 +40,15 @@ const {
   relatedPersonId = 0,
   volunteerProfileSlug = "",
   contentFirst = false,
+  session,
 } = Astro.props;
 
 const captureUpdateId = Number.isSafeInteger(Number(sharePreviewUpdateId)) && Number(sharePreviewUpdateId) > 0
   ? Number(sharePreviewUpdateId)
   : 0;
+const adminSession = session === undefined ? await currentAdminSession(Astro.request) : session;
 const volunteerQuery = !captureUpdateId && volunteerProfileSlug && relatedPersonId
-  ? publishedEvidence(env.d1_db, { personId: relatedPersonId, newestPublishedFirst: true }).catch(error => {
+  ? publishedEvidence(env.d1_db, { personId: relatedPersonId, newestPublishedFirst: true, editorSession: contentFirst ? adminSession : null }).catch(error => {
       console.error("Published profile updates unavailable", error);
       return [];
     })
@@ -66,7 +69,6 @@ const updateCards = await getCommunityUpdateCards(updates, { fetchMissingPreview
 const cardsById = new Map(updateCards.map(card => [String(card.id), card]));
 const feedCards = feedItems.flatMap(item => item.type === "volunteer" ? [item] :
   cardsById.has(String(item.entry.id)) ? [{ type: "community", entry: cardsById.get(String(item.entry.id)) }] : []);
-const adminSession = await currentAdminSession(Astro.request);
 const canModerateUpdates = canModerateContent(adminSession);
 const compactProfile = contentFirst && !captureUpdateId;
 const hasInstagramEmbeds = !compactProfile && updateCards.some((card) => card.social?.type === "instagram");
@@ -240,7 +242,9 @@ function updatePermalink(update = {}) {
         const source = compactProfile && safePublicUrl(update.social?.permalink || update.linkUrl);
         return type === "volunteer" ? (
         <EvidenceRecord entry={update.evidence} personName={update.display_name} communityName={update.community_name}
-          publishedAt={update.published_at} communityFeedId={`volunteer-update-${update.id}`} profileSlug={volunteerProfileSlug} />
+          publishedAt={update.published_at} communityFeedId={`volunteer-update-${update.id}`} profileSlug={volunteerProfileSlug}>
+          <Fragment slot="editor">{update.editor && <ProfileVolunteerUpdateEditor update={update} />}</Fragment>
+        </EvidenceRecord>
       ) : (
         <article
           id={(showAnchorLinks || captureUpdateId) ? communityUpdateAnchorId(update) || undefined : undefined}
